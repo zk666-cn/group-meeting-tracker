@@ -56,13 +56,15 @@ def login_required(view):
 
 @bp.route('/login', methods=['GET', 'POST'])
 def login():
+    if g.user is not None and request.method == 'GET':
+        return redirect(url_for('meetings.dashboard'))
     if request.method == 'POST':
         user = get_db().execute('SELECT * FROM users WHERE username=%s',
                                 (request.form.get('username', '').strip(),)).fetchone()
         if user and check_password_hash(user['password_hash'], request.form.get('password', '')):
             session.clear()
             session['user_id'] = user['id']
-            session.permanent = True
+            session.permanent = request.form.get('remember') == 'yes'
             return redirect(url_for('meetings.dashboard'))
         flash('账号或密码不正确，请重新输入。', 'error')
     return render_template('login.html')

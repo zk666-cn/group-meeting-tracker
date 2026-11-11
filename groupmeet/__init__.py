@@ -31,7 +31,8 @@ def create_app(config=None):
         MAX_ATTACHMENT_BYTES=20 * 1024 * 1024,
         SESSION_COOKIE_HTTPONLY=True,
         SESSION_COOKIE_SAMESITE='Lax',
-        PERMANENT_SESSION_LIFETIME=timedelta(hours=8),
+        PERMANENT_SESSION_LIFETIME=timedelta(days=30),
+        SESSION_REFRESH_EACH_REQUEST=False,
     )
     if config:
         app.config.update(config)
@@ -62,6 +63,21 @@ def create_app(config=None):
         if 'csrf_token' not in session:
             session['csrf_token'] = secrets.token_hex(32)
         return session['csrf_token']
+
+    @app.after_request
+    def form_response(response):
+        # fetch must not follow redirects and consume flash messages before navigation.
+        if request.method == 'POST' and request.headers.get('X-Form-Submit') == 'fetch':
+            if response.status_code in (302, 303):
+                destination = response.headers['Location']
+                if g.user is None and request.endpoint not in {'auth.login', 'auth.register', 'auth.logout'}:
+                    response = app.json.response(error='登录已失效，请在新标签页登录后重试；本页内容仍保留。',
+                                                 login_url=destination)
+                    response.status_code = 401
+                else:
+                    response = app.json.response(redirect=destination)
+            response.headers['Cache-Control'] = 'no-store'
+        return response
 
     @app.context_processor
     def helpers():

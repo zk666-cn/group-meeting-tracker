@@ -167,7 +167,7 @@ class WorkflowTests(MySQLWorkflowFixture):
         # An ended meeting is locked as well; teacher cannot bypass the lock.
         get_db().execute("UPDATE meetings SET status='ended' WHERE id=2")
         get_db().commit()
-        self.assertEqual(self.post('/meetings/2/report', title='越权补交', progress='test').status_code, 409)
+        self.assertEqual(self.post('/meetings/2/report', title='越权补交', progress='test').status_code, 403)
         tid = get_db().execute('SELECT MAX(id) FROM tasks').fetchone()[0]
         self.login('student')
         self.assertEqual(self.post(f'/tasks/{tid}/updates', action='start').status_code, 302)

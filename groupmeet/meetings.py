@@ -51,6 +51,8 @@ def create():
             abort(400, '请至少选择一名有效的受邀人。')
         if not (required <= invited and reporters <= invited and ppt <= reporters):
             abort(400, '必到人和汇报人必须受邀；要求 PPT 的成员必须是汇报人。')
+        if not reporters <= {u['id'] for u in users if u['role'] == 'student'}:
+            abort(400, '预计汇报人只能选择学生，老师无需提交学生汇报。')
         if request.form.get('confirmed') != 'yes':
             abort(400, '请先确认已与老师及必到人员协调好会议时间。')
         with transaction() as db:

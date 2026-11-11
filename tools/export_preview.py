@@ -28,7 +28,7 @@ for filename, path, user_id in (
     assert response.status_code == 200, (path, response.status_code)
     html = response.get_data(as_text=True)
     html = re.sub(r'<link rel="stylesheet" href="/static/style\.css[^\"]*">', lambda m: '<style>' + css + '</style>', html)
-    html = html.replace('<script src="/static/app.js" defer></script>', '')
+    html = re.sub(r'<script src="/static/app\.js[^\"]*" defer></script>', '', html)
     output = target / (filename + '.html')
     output.write_text(html, encoding='utf-8')
     print(output.as_uri())

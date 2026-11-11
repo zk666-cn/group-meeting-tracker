@@ -18,7 +18,7 @@ class RegistrationTests(MySQLWorkflowFixture):
         self.assertIn('href="/register"', self.client.get('/login').get_data(as_text=True))
         page = self.client.get('/register')
         self.assertEqual(page.status_code, 200)
-        self.assertIn('创建学生账号', page.get_data(as_text=True))
+        self.assertIn('学生注册', page.get_data(as_text=True))
         self.assertNotIn('name="role"', page.get_data(as_text=True))
         self.assertEqual(self.client.post('/register',data=dict(username='abc',name='同学',
             password='NewPass123!',confirm_password='NewPass123!')).status_code,400)

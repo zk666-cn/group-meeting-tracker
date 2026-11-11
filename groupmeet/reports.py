@@ -12,6 +12,8 @@ bp = Blueprint('reports', __name__)
 @bp.route('/meetings/<int:meeting_id>/report', methods=['GET', 'POST'])
 @login_required
 def edit(meeting_id):
+    if g.user['role'] != 'student':
+        abort(403, '仅学生可以提交汇报；老师可查看汇报、点评和验收事项。')
     meeting = get_meeting(meeting_id)
     invitation = get_db().execute('SELECT 1 FROM invitations WHERE meeting_id=%s AND user_id=%s',
                                   (meeting_id, g.user['id'])).fetchone()

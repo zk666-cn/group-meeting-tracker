@@ -1,5 +1,5 @@
 {% extends 'base.html' %}{% block title %}提交汇报{% endblock %}
-{% block content %}<a class="back" href="{{ url_for('meetings.detail', meeting_id=meeting.id) }}">← 返回组会</a><div class="page-heading"><div><h1>{{ '修改汇报' if report else '提交汇报' }}</h1><p class="muted">{{ meeting.title }} · 组会结束前可以修改，结束后锁定。</p></div></div>
+{% block content %}<div class="page-heading"><div><h1>{{ '修改汇报' if report else '提交汇报' }}</h1><p class="muted">{{ meeting.title }} · 组会结束前可以修改，结束后锁定。</p></div></div>
 <form method="post" enctype="multipart/form-data" class="card form-stack narrow"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
 <label>汇报题目<input name="title" maxlength="160" required value="{{ report.title if report else '' }}"></label>
 {% for key,label in [('abstract','摘要'),('progress','本次进展'),('problems','遇到的问题'),('next_plan','下一步计划')] %}<label>{{ label }}{% if key=='progress' %}<span class="muted"> · 必填</span>{% endif %}<textarea name="{{ key }}" rows="{{ 4 if key=='progress' else 3 }}" maxlength="10000" {% if key=='progress' %}required{% endif %}>{{ report[key] if report else '' }}</textarea></label>{% endfor %}
