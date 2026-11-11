@@ -1,0 +1,75 @@
+from functools import wraps
+import re
+
+from flask import Blueprint, flash, g, redirect, render_template, request, session, url_for
+from werkzeug.security import check_password_hash, generate_password_hash
+
+from .db import get_db, pymysql, transaction
+
+bp = Blueprint('auth', __name__)
+
+
+@bp.route('/register', methods=['GET', 'POST'])
+def register():
+    if g.user is not None:
+        return redirect(url_for('meetings.dashboard'))
+    if request.method == 'POST':
+        username = request.form.get('username', '').strip()
+        name = request.form.get('name', '').strip()
+        password = request.form.get('password', '')
+        confirm = request.form.get('confirm_password', '')
+        error = None
+        if not re.fullmatch(r'[A-Za-z0-9_]{3,32}', username):
+            error = '账号须为3—32位英文字母、数字或下划线，区分大小写。'
+        elif not name or len(name) > 80 or not name.isprintable():
+            error = '请填写姓名，最多80字，不包含换行或控制字符。'
+        elif not 8 <= len(password) <= 128 or not password.strip():
+            error = '密码须为8—128位，不能全部为空格。'
+        elif password != confirm:
+            error = '两次输入的密码不一致。'
+        if error:
+            return render_template('register.html', error=error), 400
+        # The role is fixed server-side; submitted identity/permission fields are ignored.
+        password_hash = generate_password_hash(password)
+        try:
+            with transaction() as db:
+                db.execute('''INSERT INTO users (username,name,password_hash,role,is_organizer)
+                    VALUES (%s,%s,%s,'student',0)''', (username, name, password_hash))
+        except pymysql.IntegrityError as error:
+            if error.args[0] != 1062:
+                raise
+            return render_template('register.html', error='该账号已被使用，请换一个账号。'), 409
+        session.clear()
+        flash('注册成功，请使用新账号登录。', 'success')
+        return redirect(url_for('auth.login'))
+    return render_template('register.html')
+
+
+def login_required(view):
+    @wraps(view)
+    def wrapped(*args, **kwargs):
+        if g.user is None:
+            return redirect(url_for('auth.login'))
+        return view(*args, **kwargs)
+    return wrapped
+
+
+@bp.route('/login', methods=['GET', 'POST'])
+def login():
+    if request.method == 'POST':
+        user = get_db().execute('SELECT * FROM users WHERE username=%s',
+                                (request.form.get('username', '').strip(),)).fetchone()
+        if user and check_password_hash(user['password_hash'], request.form.get('password', '')):
+            session.clear()
+            session['user_id'] = user['id']
+            session.permanent = True
+            return redirect(url_for('meetings.dashboard'))
+        flash('账号或密码不正确，请重新输入。', 'error')
+    return render_template('login.html')
+
+
+@bp.post('/logout')
+@login_required
+def logout():
+    session.clear()
+    return redirect(url_for('auth.login'))

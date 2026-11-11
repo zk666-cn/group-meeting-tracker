@@ -1,0 +1,122 @@
+from datetime import datetime
+
+from flask import Blueprint, abort, flash, g, redirect, render_template, request, url_for
+
+from . import now
+from .auth import login_required
+from .db import get_db, transaction
+from .services import can_manage_meeting, get_material_status, get_meeting, required_text
+
+bp = Blueprint('meetings', __name__)
+
+
+@bp.get('/')
+@login_required
+def dashboard():
+    db = get_db()
+    meetings = db.execute('''SELECT m.*,u.name organizer_name,
+        (SELECT COUNT(*) FROM invitations i WHERE i.meeting_id=m.id) invited_count
+        FROM meetings m JOIN users u ON u.id=m.organizer_id
+        ORDER BY CASE WHEN m.status='published' THEN 0 ELSE 1 END,m.start_at DESC''').fetchall()
+    condition = '' if g.user['role'] == 'teacher' else 'WHERE t.owner_id=%s'
+    args = () if g.user['role'] == 'teacher' else (g.user['id'],)
+    tasks = db.execute(f'''SELECT t.*,u.name owner_name,m.title meeting_title
+        FROM tasks t JOIN users u ON u.id=t.owner_id JOIN comments c ON c.id=t.comment_id
+        JOIN reports r ON r.id=c.report_id JOIN meetings m ON m.id=r.meeting_id
+        {condition} ORDER BY CASE WHEN t.status='done' THEN 1 ELSE 0 END,t.due_date,t.id''', args).fetchall()
+    return render_template('dashboard.html', meetings=meetings, tasks=tasks)
+
+
+@bp.route('/meetings/new', methods=['GET', 'POST'])
+@login_required
+def create():
+    if g.user['role'] != 'teacher' and not g.user['is_organizer']:
+        abort(403, '创建组会需要老师身份或组织权限。')
+    users = get_db().execute('SELECT id,name,role FROM users ORDER BY role,id').fetchall()
+    if request.method == 'POST':
+        title = required_text('title', '组会名称', 120)
+        location = required_text('location', '地点', 120)
+        try:
+            start = datetime.fromisoformat(request.form.get('start_at', ''))
+            end = datetime.fromisoformat(request.form.get('end_at', ''))
+            if start.tzinfo or end.tzinfo or start >= end:
+                raise ValueError
+            invited = {int(v) for v in request.form.getlist('invited')}
+            required = {int(v) for v in request.form.getlist('required')}
+            reporters = {int(v) for v in request.form.getlist('reporter')}
+            ppt = {int(v) for v in request.form.getlist('ppt_required')}
+        except ValueError:
+            abort(400, '请填写有效的人员和起止时间，结束时间应晚于开始时间。')
+        if not invited or not invited <= {u['id'] for u in users}:
+            abort(400, '请至少选择一名有效的受邀人。')
+        if not (required <= invited and reporters <= invited and ppt <= reporters):
+            abort(400, '必到人和汇报人必须受邀；要求 PPT 的成员必须是汇报人。')
+        if request.form.get('confirmed') != 'yes':
+            abort(400, '请先确认已与老师及必到人员协调好会议时间。')
+        with transaction() as db:
+            meeting_id = db.execute('''INSERT INTO meetings
+                (title,location,organizer_id,status,start_at,end_at,created_at)
+                VALUES (%s,%s,%s,'published',%s,%s,%s)''',
+                (title, location, g.user['id'], start.isoformat(timespec='seconds'),
+                 end.isoformat(timespec='seconds'), now())).lastrowid
+            db.executemany('''INSERT INTO invitations
+                (meeting_id,user_id,required,reporter,ppt_required) VALUES (%s,%s,%s,%s,%s)''',
+                [(meeting_id, uid, int(uid in required), int(uid in reporters), int(uid in ppt))
+                 for uid in sorted(invited)])
+        flash('组会已发布，名单与材料要求已固定。', 'success')
+        return redirect(url_for('meetings.detail', meeting_id=meeting_id))
+    return render_template('meeting_form.html', users=users)
+
+
+@bp.get('/meetings/<int:meeting_id>')
+@login_required
+def detail(meeting_id):
+    meeting = get_meeting(meeting_id)
+    db = get_db()
+    people = db.execute('''SELECT i.*,u.name,u.role FROM invitations i JOIN users u ON u.id=i.user_id
+        WHERE i.meeting_id=%s ORDER BY i.reporter DESC,u.id''', (meeting_id,)).fetchall()
+    reports = db.execute('''SELECT r.*,u.name author_name FROM reports r JOIN users u ON u.id=r.author_id
+        WHERE r.meeting_id=%s ORDER BY r.id''', (meeting_id,)).fetchall()
+    own = next((r for r in reports if r['author_id'] == g.user['id']), None)
+    return render_template('meeting.html', meeting=meeting, people=people, reports=reports,
+                           own=own, materials=get_material_status(meeting_id))
+
+
+@bp.post('/meetings/<int:meeting_id>/end')
+@login_required
+def end(meeting_id):
+    with transaction(('meetings', meeting_id)) as db:
+        meeting = get_meeting(meeting_id)
+        if not can_manage_meeting(g.user['id'], meeting_id):
+            abort(403, '只能结束自己负责的组会。')
+        if meeting['status'] != 'published':
+            abort(409, '只有已发布的组会可以标记结束。')
+        if meeting['end_at'] > now():
+            abort(409, '会议时间尚未结束，请在会后办理。')
+        db.execute("UPDATE meetings SET status='ended' WHERE id=%s", (meeting_id,))
+    flash('组会已结束，已交汇报和 PPT 已锁定。老师现在可以点评和布置事项。', 'success')
+    return redirect(url_for('meetings.detail', meeting_id=meeting_id))
+
+
+@bp.get('/history')
+@login_required
+def history():
+    db = get_db()
+    students = db.execute("SELECT id,name FROM users WHERE role='student' ORDER BY id").fetchall()
+    selected = g.user['id']
+    if g.user['role'] == 'teacher':
+        try:
+            selected = int(request.args.get('student', students[0]['id'] if students else g.user['id']))
+        except ValueError:
+            abort(400, '请选择有效的学生。')
+        if selected not in {u['id'] for u in students} and selected != g.user['id']:
+            abort(404, '找不到该成员。')
+    reports = db.execute('''SELECT r.*,m.title meeting_title,m.start_at,m.status,
+        (SELECT COUNT(*) FROM comments c WHERE c.report_id=r.id) comment_count
+        FROM reports r JOIN meetings m ON m.id=r.meeting_id
+        WHERE r.author_id=%s ORDER BY m.start_at DESC,r.id DESC''', (selected,)).fetchall()
+    tasks = db.execute('''SELECT t.*,r.meeting_id,m.title meeting_title FROM tasks t
+        JOIN comments c ON c.id=t.comment_id JOIN reports r ON r.id=c.report_id
+        JOIN meetings m ON m.id=r.meeting_id WHERE t.owner_id=%s ORDER BY t.due_date,t.id''',
+        (selected,)).fetchall()
+    return render_template('history.html', students=students, selected=selected, reports=reports, tasks=tasks)

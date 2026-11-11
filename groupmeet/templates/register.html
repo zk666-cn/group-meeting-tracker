@@ -1,0 +1,30 @@
+{% extends 'base.html' %}{% block title %}学生注册{% endblock %}
+{% block content %}
+<div class="login-layout register-layout">
+  <section class="login-intro">
+    <span class="login-label">课题组工作平台</span>
+    <h1>学生账号注册</h1>
+    <div class="login-divider"></div>
+    <dl class="system-modules">
+      <div><dt>账号身份</dt><dd>注册后为普通学生</dd></div>
+      <div><dt>组会参与</dt><dd>被邀请后可提交本人汇报</dd></div>
+      <div><dt>资料权限</dt><dd>查看组内公开日程及共享资料</dd></div>
+      <div><dt>会务管理</dt><dd>管理组会需要另行取得组织权限</dd></div>
+    </dl>
+  </section>
+  <section class="login-card register-card">
+    <h2>创建学生账号</h2><p class="muted">填写账号信息，注册成功后登录系统</p>
+    {% if error %}<div class="notice error registration-error" role="alert">{{ error }}</div>{% endif %}
+    <form method="post" class="form-stack">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <label>账号<input name="username" autocomplete="username" required minlength="3" maxlength="32" pattern="[A-Za-z0-9_]{3,32}" value="{{ request.form.get('username', '') }}" placeholder="3—32位英文字母、数字或下划线" aria-describedby="username-help"><small id="username-help">账号区分大小写，请记住填写的账号。</small></label>
+      <label>姓名<input name="name" autocomplete="name" required maxlength="80" value="{{ request.form.get('name', '') }}" placeholder="请输入姓名"></label>
+      <label>密码<input name="password" type="password" autocomplete="new-password" required minlength="8" maxlength="128" placeholder="请输入8—128位密码"></label>
+      <label>确认密码<input name="confirm_password" type="password" autocomplete="new-password" required minlength="8" maxlength="128" placeholder="请再次输入密码"></label>
+      <button class="button full">注 册</button>
+    </form>
+    <p class="auth-switch">已有账号？<a href="{{ url_for('auth.login') }}">返回登录</a></p>
+    <p class="login-access-note">注册账号默认为普通学生。原有组会的受邀名单保持不变，新成员需被邀请参加后续组会。</p>
+  </section>
+</div>
+{% endblock %}

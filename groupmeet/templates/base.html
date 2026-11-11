@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>{% block title %}工作概览{% endblock %} · 课题组组会管理</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css', v='20261111-3') }}">
+  <script src="{{ url_for('static', filename='app.js') }}" defer></script>
+</head>
+<body class="{{ 'app-page' if g.user else 'auth-page' }}">
+<header class="topbar"><div class="topbar-inner">
+  <a class="brand" href="{{ url_for('meetings.dashboard') }}"><span class="brand-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><path d="M4 20V7l8-3 8 3v13M8 20v-5h8v5M8 9h1m6 0h1M8 12h1m6 0h1M2 20h20" stroke="currentColor" stroke-width="1.5" stroke-linecap="square"/></svg></span><span>课题组组会管理与进度跟踪系统</span></a>
+  {% if g.user %}
+  <div class="account"><span class="account-role">{{ '教师' if g.user.role == 'teacher' else ('学生组织者' if g.user.is_organizer else '学生') }}</span><span>{{ g.user.name }}</span>
+  <form method="post" action="{{ url_for('auth.logout') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="text-button">退出登录</button></form></div>
+  {% else %}<span class="header-caption">课题组工作平台</span>{% endif %}
+</div></header>
+{% if g.user %}
+<aside class="sidebar">
+  <div class="sidebar-heading">工作空间</div>
+  <nav aria-label="主导航">
+    <a class="{{ 'active' if request.endpoint == 'meetings.dashboard' }}" href="{{ url_for('meetings.dashboard') }}" {% if request.endpoint == 'meetings.dashboard' %}aria-current="page"{% endif %}><span class="nav-symbol" aria-hidden="true">▦</span>工作概览</a>
+    <a class="{{ 'active' if request.endpoint in ['meetings.detail','reports.edit','reports.detail'] }}" href="{{ url_for('meetings.dashboard') }}#meetings"><span class="nav-symbol" aria-hidden="true">▤</span>组会安排</a>
+    <a class="{{ 'active' if request.endpoint == 'tasks.detail' }}" href="{{ url_for('meetings.dashboard') }}#followups"><span class="nav-symbol" aria-hidden="true">☷</span>跟进事项</a>
+    <a class="{{ 'active' if request.endpoint == 'meetings.history' }}" href="{{ url_for('meetings.history') }}" {% if request.endpoint == 'meetings.history' %}aria-current="page"{% endif %}><span class="nav-symbol" aria-hidden="true">◷</span>历史回查</a>
+    {% if g.user.role == 'teacher' or g.user.is_organizer %}<div class="sidebar-heading secondary-heading">会务操作</div><a class="{{ 'active' if request.endpoint == 'meetings.create' }}" href="{{ url_for('meetings.create') }}" {% if request.endpoint == 'meetings.create' %}aria-current="page"{% endif %}><span class="nav-symbol" aria-hidden="true">＋</span>登记组会</a>{% endif %}
+  </nav>
+  <div class="sidebar-bottom"><span class="workspace-dot"></span>课题组工作空间<small>资料查看与操作按角色授权</small></div>
+</aside>
+{% endif %}
+<main class="container">
+  {% if g.user %}<div class="workspace-path">工作空间<span>/</span>{{ self.title() }}</div>{% endif %}
+  {% with messages = get_flashed_messages(with_categories=true) %}{% for category, message in messages %}<div class="notice {{ category }}" role="status">{{ message }}</div>{% endfor %}{% endwith %}
+  {% block content %}{% endblock %}
+</main>
+<footer class="footer"><span>课题组组会管理与进度跟踪系统</span><span>组会管理 · 汇报资料 · 事项跟踪</span></footer>
+</body></html>
+

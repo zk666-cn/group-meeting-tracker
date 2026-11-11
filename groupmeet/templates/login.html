@@ -1,0 +1,27 @@
+{% extends 'base.html' %}{% block title %}系统登录{% endblock %}
+{% block content %}
+<div class="login-layout">
+  <section class="login-intro">
+    <span class="login-label">课题组工作平台</span>
+    <h1>课题组组会管理<br>与进度跟踪系统</h1>
+    <div class="login-divider"></div>
+    <dl class="system-modules">
+      <div><dt>组会管理</dt><dd>查看会议安排与汇报要求</dd></div>
+      <div><dt>汇报资料</dt><dd>提交阶段进展与汇报附件</dd></div>
+      <div><dt>事项跟踪</dt><dd>记录点评、处理结果与验收意见</dd></div>
+      <div><dt>历史回查</dt><dd>按学生查阅历次汇报与跟进记录</dd></div>
+    </dl>
+  </section>
+  <section class="login-card">
+    <h2>系统登录</h2><p class="muted">请输入课题组账号与密码</p>
+    <form method="post" class="form-stack"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <label>账号<input name="username" autocomplete="username" required maxlength="80" autofocus value="{{ request.form.get('username', '') }}" placeholder="请输入账号"></label>
+      <label>密码<input type="password" name="password" autocomplete="current-password" required placeholder="请输入密码"></label>
+      <button class="button full">登 录</button>
+    </form>
+    <p class="auth-switch">还没有账号？<a href="{{ url_for('auth.register') }}">学生注册</a></p>
+    <p class="login-access-note">账号按教师、学生及学生组织者身份授权。<br>登录后仅展示当前身份可访问的资料与操作。</p>
+  </section>
+</div>
+{% endblock %}
+

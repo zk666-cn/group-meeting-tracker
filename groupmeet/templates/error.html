@@ -1,0 +1,1 @@
+{% extends 'base.html' %}{% block title %}操作提示{% endblock %}{% block content %}<section class="card error-card"><p class="eyebrow">{{ code }}</p><h1>这次操作未完成</h1><p class="lead">{{ message }}</p><a class="button" href="{{ url_for('meetings.dashboard') }}">返回首页</a></section>{% endblock %}
