@@ -6,6 +6,8 @@ from werkzeug.security import check_password_hash, generate_password_hash
 
 from .db import get_db, pymysql, transaction
 
+from .ui import page
+
 bp = Blueprint('auth', __name__)
 
 
@@ -28,7 +30,7 @@ def register():
         elif password != confirm:
             error = '两次输入的密码不一致。'
         if error:
-            return render_template('register.html', error=error), 400
+            return page('register.html', error=error), 400
         # The role is fixed server-side; submitted identity/permission fields are ignored.
         password_hash = generate_password_hash(password)
         try:
@@ -38,11 +40,11 @@ def register():
         except pymysql.IntegrityError as error:
             if error.args[0] != 1062:
                 raise
-            return render_template('register.html', error='该账号已被使用，请换一个账号。'), 409
+            return page('register.html', error='该账号已被使用，请换一个账号。'), 409
         session.clear()
         flash('注册成功，请使用新账号登录。', 'success')
         return redirect(url_for('auth.login'))
-    return render_template('register.html')
+    return page('register.html')
 
 
 def login_required(view):
@@ -67,7 +69,7 @@ def login():
             session.permanent = request.form.get('remember') == 'yes'
             return redirect(url_for('meetings.dashboard'))
         flash('账号或密码不正确，请重新输入。', 'error')
-    return render_template('login.html')
+    return page('login.html')
 
 
 @bp.post('/logout')

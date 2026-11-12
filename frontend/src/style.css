@@ -1,0 +1,5 @@
+fieldset { display: contents; margin: 0; padding: 0; border: 0; min-width: 0; }
+fieldset:disabled button { cursor: wait; opacity: .7; }
+.sidebar a.router-link-active:not(.active) { font-weight: inherit; }
+.auth-page #app { min-height: 100vh; }
+.form-feedback a { text-decoration: underline; }

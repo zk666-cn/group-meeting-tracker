@@ -9,3 +9,6 @@ artifacts/
 .env.*
 !.env.example
 backups/
+
+node_modules/
+frontend/.vite/

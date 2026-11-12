@@ -1,0 +1,34 @@
+import { createApp, h } from 'vue'
+import { createRouter, createWebHistory } from 'vue-router'
+import App from './App.vue'
+import Auth from './views/Auth.vue'
+import Dashboard from './views/Dashboard.vue'
+import Meeting from './views/Meeting.vue'
+import MeetingForm from './views/MeetingForm.vue'
+import Report from './views/Report.vue'
+import ReportForm from './views/ReportForm.vue'
+import Task from './views/Task.vue'
+import History from './views/History.vue'
+import { session, state } from './api'
+import '../../groupmeet/static/style.css'
+import './style.css'
+
+const router = createRouter({ history: createWebHistory(), routes: [
+  { path: '/login', component: Auth, meta: { auth: false } },
+  { path: '/register', component: Auth, meta: { auth: false } },
+  { path: '/', component: Dashboard },
+  { path: '/meetings', component: Dashboard, props: { section: 'meetings' } },
+  { path: '/tasks', component: Dashboard, props: { section: 'tasks' } }, { path: '/meetings/new', component: MeetingForm },
+  { path: '/meetings/:id(\\d+)', component: Meeting },
+  { path: '/meetings/:id(\\d+)/report', component: ReportForm },
+  { path: '/reports/:id(\\d+)', component: Report }, { path: '/tasks/:id(\\d+)', component: Task },
+  { path: '/history', component: History },
+  { path: '/:pathMatch(.*)*', component: { render: () => h('div', {class:'card'}, [h('h1', '页面不存在'), h('a', {href:'/'}, '返回首页')]) } },
+], scrollBehavior(to, from, saved) { return saved || (to.hash ? { el: to.hash, top: 88 } : { top: 0 }) } })
+let ready = false
+router.beforeEach(async to => {
+  if (!ready) { await session(); ready = true }
+  if (to.meta.auth !== false && !state.user) return '/login'
+  if (to.meta.auth === false && state.user) return '/'
+})
+createApp(App).use(router).mount('#app')

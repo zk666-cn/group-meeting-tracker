@@ -7,6 +7,8 @@ from .auth import login_required
 from .db import get_db, transaction
 from .services import can_manage_meeting, get_material_status, get_meeting, required_text
 
+from .ui import page
+
 bp = Blueprint('meetings', __name__)
 
 
@@ -24,7 +26,7 @@ def dashboard():
         FROM tasks t JOIN users u ON u.id=t.owner_id JOIN comments c ON c.id=t.comment_id
         JOIN reports r ON r.id=c.report_id JOIN meetings m ON m.id=r.meeting_id
         {condition} ORDER BY CASE WHEN t.status='done' THEN 1 ELSE 0 END,t.due_date,t.id''', args).fetchall()
-    return render_template('dashboard.html', meetings=meetings, tasks=tasks)
+    return page('dashboard.html', meetings=meetings, tasks=tasks)
 
 
 @bp.route('/meetings/new', methods=['GET', 'POST'])
@@ -67,7 +69,7 @@ def create():
                  for uid in sorted(invited)])
         flash('组会已发布，名单与材料要求已固定。', 'success')
         return redirect(url_for('meetings.detail', meeting_id=meeting_id))
-    return render_template('meeting_form.html', users=users)
+    return page('meeting_form.html', users=users)
 
 
 @bp.get('/meetings/<int:meeting_id>')
@@ -80,7 +82,7 @@ def detail(meeting_id):
     reports = db.execute('''SELECT r.*,u.name author_name FROM reports r JOIN users u ON u.id=r.author_id
         WHERE r.meeting_id=%s ORDER BY r.id''', (meeting_id,)).fetchall()
     own = next((r for r in reports if r['author_id'] == g.user['id']), None)
-    return render_template('meeting.html', meeting=meeting, people=people, reports=reports,
+    return page('meeting.html', meeting=meeting, people=people, reports=reports,
                            own=own, materials=get_material_status(meeting_id))
 
 
@@ -121,4 +123,4 @@ def history():
         JOIN comments c ON c.id=t.comment_id JOIN reports r ON r.id=c.report_id
         JOIN meetings m ON m.id=r.meeting_id WHERE t.owner_id=%s ORDER BY t.due_date,t.id''',
         (selected,)).fetchall()
-    return render_template('history.html', students=students, selected=selected, reports=reports, tasks=tasks)
+    return page('history.html', students=students, selected=selected, reports=reports, tasks=tasks)

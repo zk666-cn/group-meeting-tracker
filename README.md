@@ -1,8 +1,10 @@
 # 课题组组会管理与进度跟踪系统
 
-软件工程课程项目，两人协作，Flask + Jinja2 + 原生 JavaScript + MySQL，通过 PyMySQL 连接。本机运行，不需要购买服务器。
+软件工程课程项目，两人协作，Vue 3 + Vue Router + Vite + Flask + MySQL，通过 PyMySQL 连接。本机运行，不需要购买服务器。
 
-当前交付是**第一阶段可运行版本**。需求以根目录《组会管理系统_需求与设计思路.md》2026年11月11日修订版为冻结依据，数据库已根据用户后续要求改用 MySQL。旧数据已实际迁移并核对。
+当前交付是**第一阶段可运行的 Vue 3 版本**，改造在 `feature/vue3` 分支，改造前版本保留于 `backup/pre-vue3-20261111`。浏览器页面由 Vue 单文件组件管理，后端通过 JSON 接口提供数据，原写操作和权限校验复用。
+
+工作概览（`/`）、组会安排（`/meetings`）、跟进事项（`/tasks`）现为独立页面。需求以根目录《组会管理系统_需求与设计思路.md》2026年11月11日修订版为冻结依据，数据库已根据用户后续要求改用 MySQL。旧数据已实际迁移并核对。
 
 ## 1. 当前能做什么
 
@@ -51,6 +53,8 @@ python -m venv .venv
 
 登录页现已提供“学生注册”，也可访问 `http://127.0.0.1:5000/register`。填写3—32位英文字母/数字/下划线账号、姓名、8—128位密码及确认密码，注册成功后登录；账号区分大小写，新用户固定为普通学生，不自动加入旧组会。已有账号管理、教师及组织权限授权界面仍待后续开发。
 
+前端修改后须重新构建：在 `frontend` 目录执行 `npm ci`、`npm run build`，产物输出到 `groupmeet/static/vue`。仓库已包含产物，日常启动无需运行 Node 或联网加载 Vue。开发环境要求 Node 20.19+ 或22.12+，详细流程见 [Vue 3迁移交接](docs/Vue3迁移与测试交接_20261111.md)。
+
 ## 3. 建议的演示顺序
 
 1. 用 `student` 登录，首页查看已发布的第08次组会及个人事项。第07次为预置归档记录，故意保留 PPT 缺失提示，用于展示历史回查和缺失状态；它不是通过当前尚待开发的归档流程生成的。
@@ -65,11 +69,15 @@ python -m venv .venv
 
 ```text
 run.py                       启动入口
-groupmeet/                   页面、业务和数据库代码
+frontend/                    Vue 3 单文件组件、路由和 Vite 工程
+  src/views/                 各业务页面
+  src/components/            共享表单和状态组件
+groupmeet/                   Flask 接口、业务和数据库代码
   schema.sql                 第一阶段实际建表脚本
   scheduling.py              独立排期计算函数
-  templates/                 Jinja2 页面
-  static/                    本地样式与 JavaScript，无外部 CDN
+  templates/                 原 HTML 接口兼容模板（浏览器主界面为 Vue）
+  static/vue/                Vue 构建产物，无外部 CDN
+  ui.py                      JSON 页面数据及 Vue 入口
 instance/                    本地运行数据，不纳入版本控制
   mysql.json                MySQL 应用连接（含密码，仅本机保存）
   mysql-admin.json          项目实例管理连接（仅本机保存）
@@ -89,8 +97,10 @@ tests/                       自动测试
 python -m unittest discover -v
 ```
 
-先启动项目 MySQL，再运行测试。每项数据库测试创建随机命名的 `groupmeet_test_<随机编号>` MySQL 库，用后仅删除该次创建的测试库；附件使用项目 `artifacts/test-temp` 下的独立临时目录，不修改 groupmeet 演示业务库。当前32项测试全部通过；另以本机无界面 Edge 完成9项实际页面回归，包括上传失败保留文件、CSRF重试、断网及任务按钮分流。测试数据均与业务库隔离。
+先启动项目 MySQL，再运行测试。每项数据库测试创建随机命名的 `groupmeet_test_<随机编号>` MySQL 库，用后仅删除该次创建的测试库；附件使用项目 `artifacts/test-temp` 下的独立临时目录，不修改 groupmeet 演示业务库。当前36项测试全部通过；另以本机无界面 Edge 完成11项浏览器场景，包括独立导航和刷新、失败保留、CSRF重试、断网、权限及完整会议汇报验收闭环。测试数据均与业务库隔离。
 
+- [Vue 3迁移与测试交接](docs/Vue3迁移与测试交接_20261111.md)
+- [36项Vue回归日志](docs/测试证据/Vue3回归_unittest_20261111.txt)
 - [首版需求冻结记录](docs/首版需求冻结记录.md)
 - [数据库与接口设计](docs/数据库与接口设计.md)
 - [两人开发分工与阶段计划](docs/两人开发分工与阶段计划.md)

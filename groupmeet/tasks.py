@@ -8,6 +8,8 @@ from .db import get_db, transaction
 from .files import prepare_upload, store_attachment
 from .services import get_report, get_task, required_text
 
+from .ui import page
+
 bp = Blueprint('tasks', __name__)
 
 
@@ -55,7 +57,7 @@ def detail(task_id):
     related = get_db().execute('''SELECT r.id,r.title,m.title meeting_title FROM reports r
         JOIN meetings m ON m.id=r.meeting_id WHERE r.author_id=%s AND m.start_at>%s
         ORDER BY m.start_at DESC''', (task['owner_id'], task['origin_start'])).fetchall()
-    return render_template('task.html', task=task, updates=updates,
+    return page('task.html', task=task, updates=updates,
                            latest_submission=latest_submission, related=related)
 
 

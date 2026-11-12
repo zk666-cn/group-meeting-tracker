@@ -23,6 +23,11 @@ if errorlevel 1 (
     pause
     exit /b 1
 )
+if not exist "groupmeet\static\vue\index.html" (
+    echo 请先在 frontend 目录执行 npm ci 和 npm run build。
+    pause
+    exit /b 1
+)
 echo 请在浏览器打开 http://127.0.0.1:5000
 echo 关闭本窗口或按 Ctrl+C 停止系统。
 "%GROUPMEET_PY%" run.py

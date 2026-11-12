@@ -1,0 +1,10 @@
+{
+  "name": "group-meeting-tracker-frontend",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {"dev": "vite --host 127.0.0.1", "build": "vite build"},
+  "dependencies": {"vue": "3.5.45", "vue-router": "4.6.4"},
+  "devDependencies": {"vite": "8.3.8", "@vitejs/plugin-vue": "6.0.10"},
+  "engines": {"node": "^20.19.0 || >=22.12.0"}
+}

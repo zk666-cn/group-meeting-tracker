@@ -98,11 +98,17 @@ def create_app(config=None):
     @app.errorhandler(413)
     def error_page(error):
         message = '上传内容过大，单个附件上限为 20 MiB。' if error.code == 413 else error.description
+        from .ui import is_vue, csrf
+        if is_vue():
+            return app.json.response(error=message, csrf_token=csrf()), error.code
         return render_template('error.html', code=error.code, message=message), error.code
 
     from . import auth, meetings, reports, tasks
     for module in (auth, meetings, reports, tasks):
         app.register_blueprint(module.bp)
+
+    from .ui import install
+    install(app)
 
     @app.cli.command('init-db')
     def init_command():

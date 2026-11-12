@@ -6,6 +6,8 @@ from .db import get_db, transaction
 from .files import prepare_upload, store_attachment
 from .services import can_read_report, get_meeting, get_report, get_task, required_text
 
+from .ui import page
+
 bp = Blueprint('reports', __name__)
 
 
@@ -68,7 +70,7 @@ def edit(meeting_id):
         return redirect(url_for('reports.detail', report_id=report_id))
     attachment = None if not report else get_db().execute('SELECT * FROM attachments WHERE report_id=%s',
                                                          (report['id'],)).fetchone()
-    return render_template('report_form.html', meeting=meeting, report=report, attachment=attachment)
+    return page('report_form.html', meeting=meeting, report=report, attachment=attachment)
 
 
 @bp.get('/reports/<int:report_id>')
@@ -85,7 +87,7 @@ def detail(report_id):
     tasks = db.execute('''SELECT t.* FROM tasks t JOIN comments c ON c.id=t.comment_id
         WHERE c.report_id=%s ORDER BY t.id''', (report_id,)).fetchall() if private else []
     attachment = db.execute('SELECT * FROM attachments WHERE report_id=%s', (report_id,)).fetchone()
-    return render_template('report.html', report=report, comments=comments, tasks=tasks,
+    return page('report.html', report=report, comments=comments, tasks=tasks,
                            attachment=attachment, private=private)
 
 

@@ -1,0 +1,16 @@
+{
+  "passed": true,
+  "checks": [
+    "clean-login",
+    "university-assets-and-narrow-header",
+    "separate-navigation-and-route-refresh",
+    "invalid-upload-keeps-text-checkbox-file",
+    "csrf-error-keeps-fields-and-refreshes-token",
+    "network-failure-keeps-fields",
+    "retry-saves-and-keeps-success-message",
+    "teacher-no-report-entry-and-direct-access-denied",
+    "meeting-validation-keeps-fields",
+    "result-error-preserves-text-and-submit-button-action",
+    "vue-full-meeting-report-comment-return-resubmit-approve-history-workflow"
+  ]
+}
