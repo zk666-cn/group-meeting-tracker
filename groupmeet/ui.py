@@ -50,7 +50,7 @@ def install(app):
         '/api/meetings/<int:meeting_id>': 'meetings.detail',
         '/api/meetings/<int:meeting_id>/report': 'reports.edit',
         '/api/reports/<int:report_id>': 'reports.detail', '/api/tasks/<int:task_id>': 'tasks.detail',
-        '/api/history': 'meetings.history', '/api/login': 'auth.login', '/api/register': 'auth.register',
+        '/api/join-settings': 'registration.manage', '/api/students': 'students.index', '/api/history': 'meetings.history', '/api/login': 'auth.login', '/api/register': 'auth.register',
     }
     for path, endpoint in aliases.items():
         app.add_url_rule(path, 'api.' + endpoint, app.view_functions[endpoint], methods=['GET'])

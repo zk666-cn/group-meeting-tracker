@@ -15,6 +15,7 @@ bp = Blueprint('auth', __name__)
 def register():
     if g.user is not None:
         return redirect(url_for('meetings.dashboard'))
+    from .registration import settings, verify_code
     if request.method == 'POST':
         username = request.form.get('username', '').strip()
         name = request.form.get('name', '').strip()
@@ -30,21 +31,22 @@ def register():
         elif password != confirm:
             error = '两次输入的密码不一致。'
         if error:
-            return page('register.html', error=error), 400
+            return page('register.html', error=error, registration_open=bool(settings()['enabled'])), 400
         # The role is fixed server-side; submitted identity/permission fields are ignored.
         password_hash = generate_password_hash(password)
         try:
             with transaction() as db:
+                verify_code(settings(lock=True), request.form.get('join_code', ''))
                 db.execute('''INSERT INTO users (username,name,password_hash,role,is_organizer)
-                    VALUES (%s,%s,%s,'student',0)''', (username, name, password_hash))
+                    VALUES (%s,%s,%s,'teacher',0)''', (username, name, password_hash))
         except pymysql.IntegrityError as error:
             if error.args[0] != 1062:
                 raise
-            return page('register.html', error='该账号已被使用，请换一个账号。'), 409
+            return page('register.html', error='该账号已被使用，请换一个账号。', registration_open=bool(settings()['enabled'])), 409
         session.clear()
         flash('注册成功，请使用新账号登录。', 'success')
         return redirect(url_for('auth.login'))
-    return page('register.html')
+    return page('register.html', registration_open=bool(settings()['enabled']))
 
 
 def login_required(view):
@@ -63,7 +65,7 @@ def login():
     if request.method == 'POST':
         user = get_db().execute('SELECT * FROM users WHERE username=%s',
                                 (request.form.get('username', '').strip(),)).fetchone()
-        if user and check_password_hash(user['password_hash'], request.form.get('password', '')):
+        if user and user['account_status'] == 'active' and check_password_hash(user['password_hash'], request.form.get('password', '')):
             session.clear()
             session['user_id'] = user['id']
             session.permanent = request.form.get('remember') == 'yes'

@@ -1,0 +1,1 @@
+{% extends 'base.html' %}{% block content %}<h1>学生管理</h1><p>请使用浏览器Vue页面预览和导入学生名单。</p>{% for s in students %}<p>{{ s.name }} {{ s.student_no or s.username }} {{ s.grade }} {{ s.account_status }}</p>{% endfor %}{% endblock %}

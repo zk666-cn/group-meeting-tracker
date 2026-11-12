@@ -9,6 +9,8 @@ import Report from './views/Report.vue'
 import ReportForm from './views/ReportForm.vue'
 import Task from './views/Task.vue'
 import History from './views/History.vue'
+import Students from './views/Students.vue'
+import TeacherInvitation from './views/TeacherInvitation.vue'
 import { session, state } from './api'
 import '../../groupmeet/static/style.css'
 import './style.css'
@@ -23,6 +25,8 @@ const router = createRouter({ history: createWebHistory(), routes: [
   { path: '/meetings/:id(\\d+)/report', component: ReportForm },
   { path: '/reports/:id(\\d+)', component: Report }, { path: '/tasks/:id(\\d+)', component: Task },
   { path: '/history', component: History },
+  { path: '/students', component: Students },
+  { path: '/join-settings', component: TeacherInvitation },
   { path: '/:pathMatch(.*)*', component: { render: () => h('div', {class:'card'}, [h('h1', '页面不存在'), h('a', {href:'/'}, '返回首页')]) } },
 ], scrollBehavior(to, from, saved) { return saved || (to.hash ? { el: to.hash, top: 88 } : { top: 0 }) } })
 let ready = false

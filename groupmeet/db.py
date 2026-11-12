@@ -124,3 +124,14 @@ def init_db():
     for statement in sql.split(';'):
         if statement.strip():
             get_db().execute(statement)
+
+    # Incremental upgrade of the existing users table; never rebuild business data.
+    columns = {r['Field'] for r in get_db().execute('SHOW COLUMNS FROM users')}
+    additions = {
+        'student_no': 'VARCHAR(32) COLLATE utf8mb4_bin NULL UNIQUE',
+        'entry_year': 'INT NULL', 'study_level': 'VARCHAR(12) NULL',
+        'account_status': "VARCHAR(12) NOT NULL DEFAULT 'active'",
+    }
+    for name, definition in additions.items():
+        if name not in columns:
+            get_db().execute(f'ALTER TABLE users ADD COLUMN `{name}` {definition}')

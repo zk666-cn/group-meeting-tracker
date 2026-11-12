@@ -34,7 +34,7 @@ def dashboard():
 def create():
     if g.user['role'] != 'teacher' and not g.user['is_organizer']:
         abort(403, '创建组会需要老师身份或组织权限。')
-    users = get_db().execute('SELECT id,name,role FROM users ORDER BY role,id').fetchall()
+    users = get_db().execute("SELECT id,name,role FROM users WHERE account_status='active' ORDER BY role,id").fetchall()
     if request.method == 'POST':
         title = required_text('title', '组会名称', 120)
         location = required_text('location', '地点', 120)

@@ -10,7 +10,7 @@
       <label class="checkbox-line"><input type="checkbox" name="remember" value="yes" {% if request.form.get('remember')=='yes' %}checked{% endif %}>记住登录（30天）</label>
       <button class="button full">登 录</button>
     </form>
-    <p class="auth-switch">还没有账号？<a href="{{ url_for('auth.register') }}">学生注册</a></p>
+    <p class="auth-switch">本课题组导师？<a href="{{ url_for('auth.register') }}">导师注册</a></p>
     <img class="university-motto" src="{{ url_for('static', filename='images/gzu-motto.png') }}" alt="明德至善，博学笃行" width="260" height="34">
   </section>
 </div>

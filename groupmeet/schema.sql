@@ -4,7 +4,11 @@ CREATE TABLE IF NOT EXISTS users (
     name VARCHAR(80) NOT NULL,
     password_hash VARCHAR(255) NOT NULL,
     role ENUM('teacher','student') NOT NULL,
-    is_organizer TINYINT NOT NULL DEFAULT 0
+    is_organizer TINYINT NOT NULL DEFAULT 0,
+    student_no VARCHAR(32) COLLATE utf8mb4_bin NULL UNIQUE,
+    entry_year INT NULL,
+    study_level VARCHAR(12) NULL,
+    account_status VARCHAR(12) NOT NULL DEFAULT 'active'
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS meetings (
@@ -103,3 +107,12 @@ CREATE TABLE IF NOT EXISTS attachments (
     CONSTRAINT fk_attachment_update FOREIGN KEY (update_id) REFERENCES task_updates(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+
+CREATE TABLE IF NOT EXISTS registration_settings (
+    id INT NOT NULL PRIMARY KEY,
+    enabled TINYINT NOT NULL DEFAULT 0,
+    invite_code VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NULL,
+    updated_by INT NULL,
+    updated_at DATETIME NULL,
+    CONSTRAINT fk_registration_teacher FOREIGN KEY (updated_by) REFERENCES users(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
