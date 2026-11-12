@@ -135,3 +135,6 @@ def init_db():
     for name, definition in additions.items():
         if name not in columns:
             get_db().execute(f'ALTER TABLE users ADD COLUMN `{name}` {definition}')
+
+    if 'group_name' not in {r['Field'] for r in get_db().execute('SHOW COLUMNS FROM registration_settings')}:
+        get_db().execute('ALTER TABLE registration_settings ADD COLUMN group_name VARCHAR(80) NULL')

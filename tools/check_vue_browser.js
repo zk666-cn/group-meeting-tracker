@@ -5,7 +5,7 @@ const { spawn } = require('node:child_process');
 const assert = require('node:assert/strict');
 
 async function main() {
-  const folder = path.resolve('artifacts/vue-browser');
+  const folder = path.resolve(process.argv.includes('--initial-only') ? 'artifacts/initial-browser' : 'artifacts/vue-browser');
   await fs.mkdir(folder,{recursive:true});
   const env = JSON.parse(await fs.readFile(path.resolve('artifacts/feedback-browser/environment.json'), 'utf8'));
   const port = 9230;
@@ -93,6 +93,27 @@ async function main() {
     };
     await send('Page.enable');
     await send('Emulation.setDeviceMetricsOverride',{width:1440,height:1000,deviceScaleFactor:1,mobile:false});
+
+    if (process.argv.includes('--initial-only')) {
+      await go('/register');
+      await wait("document.querySelector('[name=group_name]')",'initial setup form');
+      assert.equal(await evaluate("!document.querySelector('[name=join_code]') && document.querySelector('h2').textContent==='初始化课题组'"),true);
+      await evaluate("Object.entries({group_name:'独立课题组',username:'first_mentor',name:'首位导师',password:'Demo12345!',confirm_password:'Demo12345!'}).forEach(([name,value])=>{document.querySelector('[name='+name+']').value=value});document.querySelector('form[data-native]').requestSubmit()");
+      await wait("location.pathname==='/login' && document.body.textContent.includes('注册成功')",'first mentor created');
+      await login('first_mentor');
+      await go('/join-settings');
+      assert.equal(await evaluate("document.body.textContent.includes('独立课题组')"),true);
+      await evaluate("document.querySelector('.account form').requestSubmit()");
+      await wait("location.pathname==='/login' && document.querySelector('.login-layout')",'logout initialized');
+      await go('/register');
+      await wait("document.body.textContent.includes('本实例已有导师')",'initialized registration information');
+      assert.equal(await evaluate("!document.querySelector('[name=group_name]')"),true);
+      checks.push('empty-installation-first-mentor-and-group-initialization','initialized-installation-no-second-setup-entry');
+      await screenshot('initialization-complete');
+      await fs.writeFile(path.join(folder,'result.json'),JSON.stringify({passed:true,checks},null,2));
+      console.log(JSON.stringify({passed:true,checks},null,2));
+      return;
+    }
     await go('/login');
     await screenshot('login-clean');
     assert.equal(await evaluate("!!document.querySelector('.login-intro,footer,.sidebar-bottom')"),false);

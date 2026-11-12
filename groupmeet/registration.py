@@ -23,6 +23,18 @@ def settings(lock=False):
     return db.execute('SELECT * FROM registration_settings WHERE id=1' + (' FOR UPDATE' if lock else '')).fetchone()
 
 
+def needs_setup():
+    # Only a genuinely empty installation can be claimed. Never infer this
+    # from teacher count or from a temporarily closed invitation switch.
+    return get_db().execute('SELECT 1 FROM users LIMIT 1').fetchone() is None
+
+
+def registration_context():
+    row = settings()
+    initial = needs_setup()
+    return dict(needs_setup=initial, registration_open=initial or bool(row['enabled']))
+
+
 def verify_code(row, supplied):
     code = supplied.strip().upper()
     if not row['enabled'] or not row['invite_code']:

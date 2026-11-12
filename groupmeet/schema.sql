@@ -111,6 +111,7 @@ CREATE TABLE IF NOT EXISTS attachments (
 CREATE TABLE IF NOT EXISTS registration_settings (
     id INT NOT NULL PRIMARY KEY,
     enabled TINYINT NOT NULL DEFAULT 0,
+    group_name VARCHAR(80) NULL,
     invite_code VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NULL,
     updated_by INT NULL,
     updated_at DATETIME NULL,

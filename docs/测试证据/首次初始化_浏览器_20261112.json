@@ -1,0 +1,7 @@
+{
+  "passed": true,
+  "checks": [
+    "empty-installation-first-mentor-and-group-initialization",
+    "initialized-installation-no-second-setup-entry"
+  ]
+}

@@ -15,7 +15,7 @@ bp = Blueprint('auth', __name__)
 def register():
     if g.user is not None:
         return redirect(url_for('meetings.dashboard'))
-    from .registration import settings, verify_code
+    from .registration import settings, verify_code, needs_setup, registration_context
     if request.method == 'POST':
         username = request.form.get('username', '').strip()
         name = request.form.get('name', '').strip()
@@ -31,22 +31,34 @@ def register():
         elif password != confirm:
             error = '两次输入的密码不一致。'
         if error:
-            return page('register.html', error=error, registration_open=bool(settings()['enabled'])), 400
+            return page('register.html', error=error, **registration_context()), 400
         # The role is fixed server-side; submitted identity/permission fields are ignored.
         password_hash = generate_password_hash(password)
         try:
             with transaction() as db:
-                verify_code(settings(lock=True), request.form.get('join_code', ''))
+                row = settings(lock=True)
+                initial = needs_setup()
+                if initial:
+                    group_name = request.form.get('group_name', '').strip()
+                    if not group_name or len(group_name) > 80 or not group_name.isprintable():
+                        from flask import abort
+                        abort(400, '首次使用请填写课题组名称，最多80字。')
+                    db.execute('UPDATE registration_settings SET group_name=%s WHERE id=1', (group_name,))
+                else:
+                    if request.form.get('setup') == 'yes':
+                        from flask import abort
+                        abort(409, '本系统已完成初始化，请登录或使用导师加入码注册。')
+                    verify_code(row, request.form.get('join_code', ''))
                 db.execute('''INSERT INTO users (username,name,password_hash,role,is_organizer)
                     VALUES (%s,%s,%s,'teacher',0)''', (username, name, password_hash))
         except pymysql.IntegrityError as error:
             if error.args[0] != 1062:
                 raise
-            return page('register.html', error='该账号已被使用，请换一个账号。', registration_open=bool(settings()['enabled'])), 409
+            return page('register.html', error='该账号已被使用，请换一个账号。', **registration_context()), 409
         session.clear()
         flash('注册成功，请使用新账号登录。', 'success')
         return redirect(url_for('auth.login'))
-    return page('register.html', registration_open=bool(settings()['enabled']))
+    return page('register.html', **registration_context())
 
 
 def login_required(view):
