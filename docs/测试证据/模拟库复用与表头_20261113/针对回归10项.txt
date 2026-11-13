@@ -1,0 +1,15 @@
+test_empty_first_teacher_and_independent_sessions (tests.test_simulation.SimulationTests.test_empty_first_teacher_and_independent_sessions) ... ok
+test_failed_reset_blocks_partial_data_and_can_retry_same_database (tests.test_simulation.SimulationTests.test_failed_reset_blocks_partial_data_and_can_retry_same_database) ... ok
+test_reset_requires_local_console_and_csrf_confirmation (tests.test_simulation.SimulationTests.test_reset_requires_local_console_and_csrf_confirmation) ... ok
+test_reset_reuses_database_clears_attachments_and_invalidates_cookies (tests.test_simulation.SimulationTests.test_reset_reuses_database_clears_attachments_and_invalidates_cookies) ... ok
+test_teacher_can_publish_and_collect (tests.test_simulation.SimulationTests.test_teacher_can_publish_and_collect) ... ok
+test_grade_rollover_profile_and_departure_preserve_history (tests.test_students.StudentAccountTests.test_grade_rollover_profile_and_departure_preserve_history) ... ok
+test_import_validation_all_or_nothing_and_teacher_permission (tests.test_students.StudentAccountTests.test_import_validation_all_or_nothing_and_teacher_permission) ... ok
+test_short_study_levels_import_and_profile (tests.test_students.StudentAccountTests.test_short_study_levels_import_and_profile) ... ok
+test_teacher_import_preview_credentials_and_duplicate_skip (tests.test_students.StudentAccountTests.test_teacher_import_preview_credentials_and_duplicate_skip) ... ok
+test_teacher_invitation_rotation_pause_and_account_reset (tests.test_students.StudentAccountTests.test_teacher_invitation_rotation_pause_and_account_reset) ... ok
+
+----------------------------------------------------------------------
+Ran 10 tests in 77.725s
+
+OK

@@ -13,6 +13,7 @@ from .ui import page
 
 bp = Blueprint('students', __name__)
 LEVELS = {'本科生', '硕士', '博士'}
+LEVEL_ALIASES = {'博':'博士', '硕':'硕士', '本':'本科生'}
 INITIAL_PASSWORD = '123456'
 
 
@@ -64,6 +65,7 @@ def parse_file():
             if len(rows) >= 500 or None in row or any(v is None for v in row.values()):
                 abort(400, '名单最多500人，每行必须完整填写四列。')
             name, no, year, level = [row[k].strip() for k in reader.fieldnames]
+            level = LEVEL_ALIASES.get(level, level)
             if not name or len(name) > 80 or not name.isprintable() or not re.fullmatch(r'[A-Za-z0-9_]{3,32}', no):
                 abort(400, f'第{number}行姓名或学号无效，学号须为3—32位字母、数字或下划线。')
             if no in seen:
@@ -137,6 +139,7 @@ def manage(student_id):
             abort(404, '学生不存在。')
         if action == 'profile':
             level = request.form.get('study_level', '')
+            level = LEVEL_ALIASES.get(level, level)
             year = validate_year_level(request.form.get('entry_year'), level)
             db.execute('UPDATE users SET entry_year=%s,study_level=%s WHERE id=%s', (year, level, student_id))
         elif action in {'grant_organizer', 'revoke_organizer'}:

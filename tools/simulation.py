@@ -1,10 +1,11 @@
-"""Local simulation workspace. Reset switches generations, never deletes business data."""
+"""One reusable simulation database per workspace; business data is never reset."""
 import hmac
 import json
 import os
 from pathlib import Path
 import re
 import secrets
+import shutil
 import threading
 
 from flask import Flask, abort, redirect, render_template, request
@@ -40,6 +41,8 @@ class SimulationWorkspace:
         if not re.fullmatch(r'groupmeet_sim_[0-9a-f]{32}', name):
             raise ValueError('Invalid simulation database; business databases cannot be selected.')
         folder = self.directory / name
+        if folder.resolve() != self.directory / name:
+            raise ValueError('Simulation folder must not redirect to another location.')
         folder.mkdir(exist_ok=True)
         apps = {}
         for port, label in self.channels:
@@ -50,25 +53,55 @@ class SimulationWorkspace:
                 'SIMULATION_INFO': {'channel': label, 'console_url': f'http://127.0.0.1:{self.port_base}/'}})
             apps[port] = app
         self.apps, self.record = apps, record
+        self.ready = not record.get('reset_pending', False)
+
+    def persist(self, record):
+        temporary = self.directory / 'current.tmp'
+        temporary.write_text(json.dumps(record), encoding='utf-8')
+        os.replace(temporary, self.directory / 'current.json')
+
+    def owns_current(self):
+        record = json.loads((self.directory / 'current.json').read_text(encoding='utf-8'))
+        return record['database'] == self.record['database'] and record['secret'] == self.record['secret']
 
     def reset(self, mode):
         if mode not in {'empty', 'demo'}:
             raise ValueError('Invalid simulation mode')
         with self.lock:
-            record = {'database': 'groupmeet_sim_' + secrets.token_hex(16),
-                      'secret': secrets.token_hex(32), 'mode': mode}
+            existing = getattr(self, 'record', None)
+            if existing and not self.owns_current():
+                raise RuntimeError('模拟配置已被其他进程更新，请重启模拟服务。')
+            name = existing['database'] if existing else 'groupmeet_sim_' + secrets.token_hex(16)
+            if not re.fullmatch(r'groupmeet_sim_[0-9a-f]{32}', name):
+                raise ValueError('Only this workspace simulation database may be reset.')
+            target = self.directory / name / 'attachments'
+            if target.resolve() != self.directory / name / 'attachments':
+                raise ValueError('Refusing to clear redirected attachments.')
+            target.resolve().relative_to(self.directory)
+            record = {'database': name, 'secret': secrets.token_hex(32), 'mode': mode, 'reset_pending': True}
             connection = connect(self.admin)
             try:
                 with connection.cursor() as cursor:
-                    # Name is generated here, not supplied by a request.
-                    cursor.execute(f"CREATE DATABASE `{record['database']}` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci")
-            finally:
-                connection.close()
-            previous_apps, previous_record = self.apps, getattr(self, 'record', None)
-            try:
+                    if not existing:
+                        cursor.execute(f"CREATE DATABASE `{name}` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci")
                 self.install(record)
+                # Invalidate old cookies durably before clearing IDs that may be reused.
+                self.persist(record)
                 with self.apps[self.channels[0][0]].app_context():
                     init_db()
+                    with connection.cursor() as cursor:
+                        cursor.execute('SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA=%s', (name,))
+                        actual = {r['TABLE_NAME'] for r in cursor.fetchall()}
+                        schema = Path(__file__).resolve().parents[1] / 'groupmeet' / 'schema.sql'
+                        tables = re.findall(r'CREATE TABLE IF NOT EXISTS (\w+)', schema.read_text(encoding='utf-8'))
+                        if actual != set(tables):
+                            raise RuntimeError('模拟库包含未识别的数据表，停止重置。')
+                        cursor.execute('SET FOREIGN_KEY_CHECKS=0')
+                        try:
+                            for table in tables:
+                                cursor.execute(f'TRUNCATE TABLE `{name}`.`{table}`')
+                        finally:
+                            cursor.execute('SET FOREIGN_KEY_CHECKS=1')
                     if mode == 'demo':
                         seed_demo()
                         from werkzeug.security import generate_password_hash
@@ -77,17 +110,30 @@ class SimulationWorkspace:
                         for uid, no in [(2, '20260001'), (3, '20260002')]:
                             get_db().execute('UPDATE users SET username=%s,student_no=%s,entry_year=%s,study_level=%s,password_hash=%s WHERE id=%s',
                                 (no, no, academic_year(), '硕士', generate_password_hash(INITIAL_PASSWORD), uid))
-                temporary = self.directory / 'current.tmp'
-                temporary.write_text(json.dumps(record), encoding='utf-8')
-                os.replace(temporary, self.directory / 'current.json')
+                # Verify the resolved deletion target is exactly this workspace's attachments.
+                target = self.directory / name / 'attachments'
+                if target.resolve() != self.directory / name / 'attachments':
+                    raise ValueError('Refusing to clear redirected attachments.')
+                target.resolve().relative_to(self.directory)
+                if target.exists():
+                    shutil.rmtree(target)
+                target.mkdir()
+                record['reset_pending'] = False
+                self.persist(record)
+                self.ready = True
             except BaseException:
-                self.apps, self.record = previous_apps, previous_record
+                self.ready = False
                 raise
+            finally:
+                connection.close()
 
     def channel(self, port):
         def dispatch(environ, start_response):
             # Finish requests before switching all three windows to a new generation.
             with self.lock:
+                if not self.ready or not self.owns_current():
+                    start_response('503 Service Unavailable', [('Content-Type', 'text/plain; charset=utf-8')])
+                    return ['模拟重置未完成或配置已更新，请在控制台重试或重启模拟服务。'.encode('utf-8')]
                 response = self.apps[port](environ, start_response)
                 try:
                     return list(response)
@@ -107,7 +153,7 @@ class SimulationWorkspace:
         @app.get('/')
         def index():
             return render_template('simulation.html', token=self.token,
-                                   record=self.record, channels=self.channels)
+                                   record=self.record, channels=self.channels, ready=self.ready)
 
         @app.post('/reset')
         def reset():

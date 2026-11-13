@@ -11,7 +11,7 @@ const { data } = usePage()
   <div class="login-layout" :class="{'register-layout':register}"><section class="login-card" :class="{'register-card':register}">
     <img class="auth-university-logo" :src="'/static/images/gzu-logo-red.png'" alt="贵州大学" width="110" height="100">
     <h2>{{ register ? (data?.needs_setup ? '初始化课题组' : '导师注册') : '登录组会管理系统' }}</h2><p v-if="register" class="muted">{{ data?.needs_setup ? '填写课题组信息并注册首位导师。' : '仅供本课题组导师注册，学生账号由导师导入。' }}</p>
-    <p v-if="register && data && !data.registration_open" class="notice">本实例已有导师。新增导师请联系本组导师开放邀请。</p>
+    <p v-if="register && data && !data.registration_open" class="notice">导师注册尚未开启。请本组导师登录后，在“学生管理 → 导师注册设置”生成加入码。</p>
     <FlashMessages/>
     <BusinessForm v-if="!register || data?.registration_open" :action="route.path" class="form-stack" data-native>
       <input v-if="register && data?.needs_setup" type="hidden" name="setup" value="yes">

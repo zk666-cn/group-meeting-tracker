@@ -53,7 +53,7 @@ class SimulationTests(MySQLWorkflowFixture):
         restored = SimulationWorkspace(self.sim.directory)
         self.assertFalse(Client(restored.channel(5012), Response).get('/api/register').json['data']['needs_setup'])
 
-    def test_reset_invalidates_all_cookies_and_preserves_previous_data(self):
+    def test_reset_reuses_database_clears_attachments_and_invalidates_cookies(self):
         self.sim.reset('demo')
         names = {5011:'teacher', 5012:'20260001', 5013:'20260002'}
         clients = {port:self.client_for(port) for port in names}
@@ -61,13 +61,17 @@ class SimulationTests(MySQLWorkflowFixture):
             self.assertEqual(self.post_as(client, '/login', username=names[port], password='Demo12345!' if port == 5011 else '123456').status_code, 302)
             self.assertIsNotNone(client.get('/api/session').json['user'])
         old = self.sim.record.copy()
+        upload=self.sim.directory/old['database']/'attachments'/'test.txt'
+        upload.write_text('owned simulation attachment',encoding='utf-8')
         # A different channel's signed cookie cannot log in the student window.
         other = self.client_for(5013)
         cookie = clients[5011].get_cookie('groupmeet_sim_5011')
         other.set_cookie('groupmeet_sim_5011', cookie.value)
         self.assertIsNone(other.get('/api/session').json['user'])
         self.sim.reset('empty')
-        self.assertNotEqual(self.sim.record['database'], old['database'])
+        self.assertFalse(upload.exists())
+        self.assertEqual(len(list(self.sim.directory.glob('groupmeet_sim_*'))),1)
+        self.assertEqual(self.sim.record['database'], old['database'])
         for client in clients.values():
             self.assertIsNone(client.get('/api/session').json['user'])
             self.assertEqual(client.get('/api/meetings').status_code, 401)
@@ -76,7 +80,7 @@ class SimulationTests(MySQLWorkflowFixture):
         connection = connect(dict(self.sim.admin, database=old['database']))
         with connection.cursor() as c:
             c.execute('SELECT COUNT(*) n FROM users')
-            self.assertEqual(c.fetchone()['n'], 3)
+            self.assertEqual(c.fetchone()['n'], 0)
         connection.close()
         self.assertEqual(get_db().execute('SELECT COUNT(*) FROM users').fetchone()[0], 3)
 
@@ -96,3 +100,17 @@ class SimulationTests(MySQLWorkflowFixture):
         self.assertEqual(self.post('/reset').status_code, 404)
         record=dict(self.sim.record,database='groupmeet')
         with self.assertRaises(ValueError): self.sim.install(record)
+
+    def test_failed_reset_blocks_partial_data_and_can_retry_same_database(self):
+        from unittest.mock import patch
+        name=self.sim.record['database']
+        with patch('tools.simulation.seed_demo',side_effect=RuntimeError('injected reset failure')):
+            with self.assertRaises(RuntimeError):self.sim.reset('demo')
+        self.assertFalse(self.sim.ready)
+        self.assertEqual(self.client_for(5011).get('/api/session').status_code,503)
+        restored=SimulationWorkspace(self.sim.directory)
+        self.assertFalse(restored.ready)
+        restored.reset('demo')
+        self.assertTrue(restored.ready)
+        self.assertEqual(restored.record['database'],name)
+        self.assertEqual(len(list(self.sim.directory.glob('groupmeet_sim_*'))),1)

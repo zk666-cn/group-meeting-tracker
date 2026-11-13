@@ -107,7 +107,7 @@ async function main() {
       await evaluate("document.querySelector('.account form').requestSubmit()");
       await wait("location.pathname==='/login' && document.querySelector('.login-layout')",'logout initialized');
       await go('/register');
-      await wait("document.body.textContent.includes('本实例已有导师')",'initialized registration information');
+      await wait("document.body.textContent.includes('导师注册尚未开启')",'initialized registration information');
       assert.equal(await evaluate("!document.querySelector('[name=group_name]')"),true);
       checks.push('empty-installation-first-mentor-and-group-initialization','initialized-installation-no-second-setup-entry');
       await screenshot('initialization-complete');

@@ -6,6 +6,7 @@ async function main(){
   const folder=path.resolve('artifacts/simulation-browser');
   const env=JSON.parse(await fs.readFile(path.join(folder,'environment.json'),'utf8'));
   const basePort=Number(new URL(env.base_url).port);
+  const originalDatabase=JSON.parse(await fs.readFile(path.join(env.directory,'current.json'),'utf8')).database;
   assert(path.resolve(env.directory).startsWith(folder+path.sep),'temporary workspace only');
   let occupied=false;try{await fetch('http://127.0.0.1:9231/json/version');occupied=true}catch{}
   assert(!occupied,'Do not use another browser debug endpoint');
@@ -67,14 +68,20 @@ async function main(){
     checks.push('same-browser-three-tabs-independent-role-sessions-and-teacher-entry');
     await teacher.go('/students');
     assert.equal(await teacher.evaluate("document.querySelectorAll('table.student-list input:not([type=hidden]),table.student-list select').length"),0);
-    await teacher.evaluate("{const el=document.querySelector('[aria-label=学生排序方向]');el.value='desc';el.dispatchEvent(new Event('change',{bubbles:true}))}");
+    await teacher.evaluate("document.querySelector('[data-sort=student_no]').closest('th').click()");
     await teacher.wait("document.querySelector('table.student-list tbody tr').textContent.includes('20260002')");
-    await teacher.evaluate("{const el=document.querySelector('[aria-label=学生排序方向]');el.value='asc';el.dispatchEvent(new Event('change',{bubbles:true}))}");
+    await teacher.evaluate("document.querySelector('[data-sort=student_no]').closest('th').click()");
     await teacher.wait("document.querySelector('table.student-list tbody tr').textContent.includes('20260001')");
     const originalProfile=await teacher.evaluate("fetch('/api/students').then(r=>r.json()).then(b=>b.data.students.find(s=>s.student_no==='20260002'))");
     assert(originalProfile.grade.includes('一年级'));
-    const openEdit=()=>teacher.evaluate("[...document.querySelectorAll('table.student-list tbody tr')].find(r=>r.textContent.includes('20260002')).querySelector('td:nth-child(5) button').click()");
+    assert.equal(await teacher.evaluate("document.querySelectorAll('[aria-label=学生排序字段],[aria-label=学生排序方向]').length"),0);
+    await teacher.evaluate("document.querySelector('[data-sort=study_level]').click()");
+    assert.equal(await teacher.evaluate("document.querySelector('[data-sort=study_level]').closest('th').getAttribute('aria-sort')"),'descending');
+    await teacher.evaluate("document.querySelector('[data-sort=study_level]').click()");
+    assert.equal(await teacher.evaluate("document.querySelector('[data-sort=study_level]').closest('th').getAttribute('aria-sort')"),'ascending');
+    const openEdit=()=>teacher.evaluate("[...document.querySelectorAll('table.student-list tbody tr')].find(r=>r.textContent.includes('20260002')).querySelector('td:nth-child(6) button').click()");
     await openEdit();await teacher.wait("document.querySelector('dialog[open]')");
+    assert.deepEqual(await teacher.evaluate("[...document.querySelector('dialog [name=study_level]').options].map(o=>o.textContent)"),['博','硕','本']);
     await teacher.fill({entry_year:'2025',study_level:'博士'});
     await teacher.evaluate("[...document.querySelectorAll('dialog button')].find(b=>b.textContent==='取消').click()");
     assert.equal(await teacher.evaluate("fetch('/api/students').then(r=>r.json()).then(b=>b.data.students.find(s=>s.student_no==='20260002').study_level)"),originalProfile.study_level);
@@ -84,7 +91,10 @@ async function main(){
     assert.equal(await teacher.evaluate("document.querySelector('dialog [name=entry_year]').value"),'2099');
     await teacher.fill({entry_year:'2025',study_level:'博士'});await teacher.evaluate("document.querySelector('dialog form').requestSubmit()");
     await teacher.wait("!document.querySelector('dialog[open]') && document.querySelector('table.student-list')?.textContent.includes('博士二年级')");
-    checks.push('student-sort-modal-cancel-validation-preserved-save-and-chinese-grade');
+    await teacher.evaluate("document.querySelector('[data-sort=study_level]').closest('th').click()");
+    await teacher.wait("document.querySelector('table.student-list tbody tr').textContent.includes('20260002')");
+    assert.equal(await teacher.evaluate("document.querySelector('table.student-list tbody tr td:nth-child(3)').textContent"),'博');
+    checks.push('header-click-desc-asc-short-levels-modal-validation-and-chinese-grade');
     await teacher.screenshot('student-list-sorted');
     await openEdit();await teacher.screenshot('student-edit-dialog');await teacher.evaluate("document.querySelector('[aria-label=关闭编辑]').click()");
     await student.go('/account/password');
@@ -114,8 +124,8 @@ async function main(){
     await reset('empty');
     for(const p of [teacher,organizer,student]){await p.go('/register');await p.wait("document.querySelector('[name=group_name]')");assert.equal(await p.evaluate("fetch('/api/session').then(r=>r.json()).then(b=>b.user)"),null)}
     const record=JSON.parse(await fs.readFile(path.join(env.directory,'current.json'),'utf8'));
-    assert.equal(record.mode,'empty');await console.screenshot('empty-reset-console');await teacher.screenshot('empty-initialization');
-    checks.push('reset-all-role-logins-expire-and-return-to-empty-first-registration');
+    assert.equal(record.mode,'empty');assert.equal(record.database,originalDatabase,'reset must reuse the same database');await console.screenshot('empty-reset-console');await teacher.screenshot('empty-initialization');
+    checks.push('same-database-reset-all-role-logins-expire-and-return-to-empty-first-registration');
     await fs.writeFile(path.join(folder,'result.json'),JSON.stringify({passed:true,checks},null,2));global.console.log(JSON.stringify({passed:true,checks},null,2));
   }finally{if(pages.length){try{await pages[0].send('Browser.close')}catch{}for(const p of pages)p.ws.close()}else browser.kill()}
 }

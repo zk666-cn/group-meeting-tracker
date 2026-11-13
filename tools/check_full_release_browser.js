@@ -107,7 +107,7 @@ async function main() {
       await evaluate("document.querySelector('.account form').requestSubmit()");
       await wait("location.pathname==='/login' && document.querySelector('.login-layout')",'logout initialized');
       await go('/register');
-      await wait("document.body.textContent.includes('本实例已有导师')",'initialized registration information');
+      await wait("document.body.textContent.includes('导师注册尚未开启')",'initialized registration information');
       assert.equal(await evaluate("!document.querySelector('[name=group_name]')"),true);
       checks.push('empty-installation-first-mentor-and-group-initialization','initialized-installation-no-second-setup-entry');
       await screenshot('initialization-complete');
@@ -124,6 +124,7 @@ async function main() {
     await go('/register');
     await wait("[...document.querySelectorAll('.auth-university-logo,.university-motto')].every(el=>el.complete && el.naturalWidth>0)",'register images');
     assert.equal(await evaluate("[...document.querySelectorAll('.auth-university-logo,.university-motto')].every(el=>el.complete && el.naturalWidth>0)"),true);
+    await wait("document.body.textContent.includes('导师注册尚未开启') && document.body.textContent.includes('学生管理 → 导师注册设置')",'closed mentor registration explanation');
     await screenshot('register-branded');
     await login('student');
     await wait("document.querySelector('.university-logo').naturalWidth===273",'header image');

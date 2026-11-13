@@ -71,3 +71,12 @@ class StudentAccountTests(MySQLWorkflowFixture):
         self.assertFalse(self.client.get('/api/register').get_json()['data']['registration_open'])
         self.assertEqual(self.post('/login',username='student',password='Demo12345!').status_code,200)
         self.assertEqual(self.post('/login',username='student',password=result['credentials'][0]['password']).status_code,302)
+
+    def test_short_study_levels_import_and_profile(self):
+        self.login('teacher')
+        result=self.upload('/students/import','姓名,学号,入学年份,培养层次\n博同学,20269001,2026,博\n硕同学,20269002,2026,硕\n本同学,20269003,2026,本\n')
+        self.assertEqual(result.status_code,200)
+        levels=get_db().execute("SELECT study_level FROM users WHERE username IN ('20269001','20269002','20269003') ORDER BY username").fetchall()
+        self.assertEqual([r['study_level'] for r in levels],['博士','硕士','本科生'])
+        self.assertEqual(self.post('/students/3/manage',action='profile',entry_year='2026',study_level='博').status_code,302)
+        self.assertEqual(get_db().execute('SELECT study_level FROM users WHERE id=3').fetchone()[0],'博士')
