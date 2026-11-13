@@ -1,0 +1,21 @@
+{
+  "width": 390,
+  "clientWidth": 375,
+  "scrollWidth": 375,
+  "records": [
+    {
+      "right": 342,
+      "values": [
+        "{\n  \"start_at\": \"2026-11-20T14:00:00\",\n  \"end_at\": \"2026-11-20T15:00:00\",\n  \"revision\": 1\n}",
+        "{\n  \"start_at\": \"2026-11-21T14:00:00\",\n  \"end_at\": \"2026-11-21T15:00:00\",\n  \"revision\": 2\n}"
+      ]
+    },
+    {
+      "right": 342,
+      "values": [
+        "{\n  \"organizer_id\": 2\n}",
+        "{\n  \"organizer_id\": 3\n}"
+      ]
+    }
+  ]
+}

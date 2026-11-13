@@ -401,6 +401,39 @@ async function main() {
     await evaluate("{const form=document.querySelector('input[name=target][value=leave]').form;form.querySelector('[name=user_id]').value='3';form.querySelector('[name=value]').value='1';form.querySelector('[name=reason]').value='确认会前已口头准假';form.requestSubmit()}");
     await wait("document.body.textContent.includes('确认会前已口头准假') && document.body.textContent.includes('已请假 1')",'leave evidence corrected separately');
     checks.push('archived-arrival-correction-and-separate-prior-leave-evidence');
+
+    // BUG-001: full prior leave records and long unbroken text must stay within the page.
+    const longReason='会前准假依据：'+ '长说明'.repeat(80)+'reference_'+ 'x'.repeat(240);
+    await evaluate(`{const form=document.querySelector('input[name=target][value=leave]').form;form.querySelector('[name=user_id]').value='3';form.querySelector('[name=value]').value='0';form.querySelector('[name=reason]').value=${JSON.stringify(longReason)};form.requestSubmit()}`);
+    await wait("!document.querySelector('form[aria-busy=true]') && document.body.textContent.includes('缺席 1')",'long leave evidence corrected');
+    const auditBefore=await evaluate(`fetch('/api'+location.pathname).then(r=>r.json()).then(b=>b.data)`);
+    assert(auditBefore.corrections.some(c=>c.target==='leave' && c.old_json.includes('teacher_note')));
+    const checkAuditLayout=async (label) => {
+      for(const width of [780,624,390]) {
+        await send('Emulation.setDeviceMetricsOverride',{width,height:1000,deviceScaleFactor:1,mobile:false});
+        await delay(100);
+        const metrics=await evaluate(`({width:innerWidth,clientWidth:document.documentElement.clientWidth,scrollWidth:document.documentElement.scrollWidth,records:[...document.querySelectorAll('.audit-values')].map(el=>({right:el.getBoundingClientRect().right,values:[...el.querySelectorAll('pre')].map(p=>p.textContent)}))})`);
+        assert(metrics.records.length>0, label+' must include real audit history');
+        assert(metrics.scrollWidth<=metrics.clientWidth, label+' page overflow at '+width+': '+JSON.stringify(metrics));
+        assert(metrics.records.every(r=>r.right<=metrics.clientWidth+1), label+' audit outside viewport');
+        const expected=label==='corrections'?auditBefore.corrections:changeBefore.changes;
+        assert.deepEqual(metrics.records.slice(0,expected.length).map(r=>r.values.map(v=>JSON.parse(v))),expected.map(c=>[JSON.parse(c.old_json),JSON.parse(c.new_json)]),'all original/new values remain readable');
+        await fs.writeFile(path.join(folder,label+'-layout-'+width+'.json'),JSON.stringify(metrics,null,2));
+        await send('Runtime.evaluate',{expression:"document.querySelector('.audit-values').scrollIntoView({block:'start'})"});
+        const image=await send('Page.captureScreenshot',{format:'png',captureBeyondViewport:false});
+        await fs.writeFile(path.join(folder,label+'-'+width+'.png'),Buffer.from(image.data,'base64'));
+      }
+    };
+    await checkAuditLayout('corrections');
+    assert.deepEqual(await evaluate(`fetch('/api'+location.pathname).then(r=>r.json()).then(b=>b.data)`),auditBefore,'layout checks do not change audit data');
+    checks.push('bug-001-correction-history-full-values-no-overflow-780-624-390');
+    await go(scheduledMeeting+'/affairs');
+    await evaluate(`{const form=document.querySelector('form[action$="/handover"]');form.querySelector('[name=organizer_id]').value='3';form.querySelector('[name=reason]').value=${JSON.stringify(longReason)};form.requestSubmit()}`);
+    await wait("!document.querySelector('form[aria-busy=true]') && document.querySelectorAll('.audit-values').length===2",'handover history generated');
+    const changeBefore=await evaluate(`fetch('/api'+location.pathname).then(r=>r.json()).then(b=>b.data)`);
+    await checkAuditLayout('changes');
+    checks.push('bug-001-schedule-handover-history-full-values-no-overflow-780-624-390');
+
     await fs.writeFile(path.join(folder,'result.json'),JSON.stringify({passed:true,checks},null,2));
     console.log(JSON.stringify({passed:true,checks},null,2));
   } finally {

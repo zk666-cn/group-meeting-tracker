@@ -1,0 +1,28 @@
+{
+  "width": 624,
+  "clientWidth": 609,
+  "scrollWidth": 609,
+  "records": [
+    {
+      "right": 566,
+      "values": [
+        "{\n  \"arrived\": 1\n}",
+        "{\n  \"arrived\": 0\n}"
+      ]
+    },
+    {
+      "right": 566,
+      "values": [
+        "null",
+        "{\n  \"status\": \"approved\",\n  \"teacher_note\": \"确认会前已口头准假\"\n}"
+      ]
+    },
+    {
+      "right": 566,
+      "values": [
+        "{\n  \"id\": 2,\n  \"meeting_id\": 5,\n  \"schedule_revision\": 1,\n  \"user_id\": 3,\n  \"status\": \"approved\",\n  \"source\": \"teacher_record\",\n  \"reason\": \"会前口头准假依据补录\",\n  \"teacher_note\": \"确认会前已口头准假\",\n  \"reviewer_id\": 1,\n  \"created_at\": \"2026-11-13T17:03:40\",\n  \"updated_at\": \"2026-11-13T17:03:40\"\n}",
+        "{\n  \"status\": \"rejected\",\n  \"teacher_note\": \"会前准假依据：长说明长说明长说明长说明长说明长说明长说明长说明长说明长说明长说明长说明长说明长说明长说明长说明长说明长说明长说明长说明长说明长说明长说明长说明长说明长说明长说明长说明长说明长说明长说明长说明长说明长说明长说明长说明长说明长说明长说明长说明长说明长说明长说明长说明长说明长说明长说明长说明长说明长说明长说明长说明长说明长说明长说明长说明长说明长说明长说明长说明长说明长说明长说明长说明长说明长说明长说明长说明长说明长说明长说明长说明长说明长说明长说明长说明长说明长说明长说明长说明reference_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"\n}"
+      ]
+    }
+  ]
+}
