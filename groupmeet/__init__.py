@@ -106,8 +106,8 @@ def create_app(config=None):
             return app.json.response(error=message, csrf_token=csrf()), error.code
         return render_template('error.html', code=error.code, message=message), error.code
 
-    from . import auth, meetings, reports, tasks, registration, students, discussion, affairs, planning, account
-    for module in (auth, meetings, reports, tasks, registration, students, discussion, affairs, planning, account):
+    from . import auth, meetings, reports, tasks, registration, students, discussion, affairs, planning, account, mentorship
+    for module in (auth, meetings, reports, tasks, registration, students, discussion, affairs, planning, account, mentorship):
         app.register_blueprint(module.bp)
 
     from .ui import install

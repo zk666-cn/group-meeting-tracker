@@ -1,0 +1,13 @@
+test_assistant_independently_publishes_collects_comments_and_reviews (tests.test_mentors.MentorTests.test_assistant_independently_publishes_collects_comments_and_reviews) ... ok
+test_invitation_assigns_assistant_server_side_and_exposes_title (tests.test_mentors.MentorTests.test_invitation_assigns_assistant_server_side_and_exposes_title) ... ok
+test_primary_assigns_titles_and_keeps_at_least_one_primary (tests.test_mentors.MentorTests.test_primary_assigns_titles_and_keeps_at_least_one_primary) ... ok
+test_teacher_handover_can_choose_assistant (tests.test_mentors.MentorTests.test_teacher_handover_can_choose_assistant) ... ok
+test_doctoral_mentor_reads_only_advisee_report_and_ppt_without_teacher_privileges (tests.test_student_mentors.StudentMentorTests.test_doctoral_mentor_reads_only_advisee_report_and_ppt_without_teacher_privileges) ... ok
+test_only_masters_may_optionally_have_an_eligible_mentor (tests.test_student_mentors.StudentMentorTests.test_only_masters_may_optionally_have_an_eligible_mentor) ... ok
+test_removal_or_doctoral_level_change_immediately_revokes_scope_and_organization (tests.test_student_mentors.StudentMentorTests.test_removal_or_doctoral_level_change_immediately_revokes_scope_and_organization) ... ok
+test_teacher_mentor_assignment_titles_and_departure_keep_records (tests.test_student_mentors.StudentMentorTests.test_teacher_mentor_assignment_titles_and_departure_keep_records) ... ok
+
+----------------------------------------------------------------------
+Ran 8 tests in 38.996s
+
+OK

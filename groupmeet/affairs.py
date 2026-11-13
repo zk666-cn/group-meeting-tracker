@@ -87,7 +87,9 @@ def detail(meeting_id):
     corrections = db.execute('''SELECT c.*,u.name operator_name,s.name student_name FROM attendance_corrections c
         JOIN users u ON u.id=c.operator_id JOIN users s ON s.id=c.user_id WHERE c.meeting_id=%s ORDER BY c.id''', (meeting_id,)).fetchall() if g.user['role']=='teacher' else []
     archive = db.execute('SELECT snapshot_json,created_at FROM archive_records WHERE meeting_id=%s', (meeting_id,)).fetchone()
-    organizers = db.execute("SELECT id,name FROM users WHERE role='student' AND is_organizer=1 AND account_status='active' ORDER BY id").fetchall() if g.user['role']=='teacher' else []
+    organizers = db.execute("SELECT u.id,u.name,u.role,u.mentor_type,u.academic_title FROM users u WHERE u.account_status='active' AND (u.role='teacher' OR u.is_organizer=1 OR EXISTS(SELECT 1 FROM student_mentors a JOIN users s ON s.id=a.student_id WHERE a.mentor_id=u.id AND u.study_level='博士' AND s.study_level='硕士' AND s.account_status='active')) ORDER BY id").fetchall() if g.user['role']=='teacher' else []
+    from .mentorship import with_roles
+    organizers=with_roles(organizers)
     return page('affairs.html', meeting=meeting, people=people, counts=counts, leaves=leaves,
                 materials=get_material_status(meeting_id), can_manage=can_manage,
                 can_read_assets=can_read_assets, assets=assets, notes=notes, changes=changes,
@@ -234,8 +236,9 @@ def handover(meeting_id):
         if meeting['status']=='archived': abort(409,'已归档组会不能交接负责人。')
         try: uid=int(request.form.get('organizer_id',''))
         except ValueError: abort(400,'请选择有效组织者。')
-        person=db.execute("SELECT id FROM users WHERE id=%s AND role='student' AND is_organizer=1 AND account_status='active' FOR UPDATE",(uid,)).fetchone()
-        if not person: abort(400,'接任者须为在组且有组织权限的学生。')
+        person=db.execute("SELECT * FROM users WHERE id=%s AND account_status='active' FOR UPDATE",(uid,)).fetchone()
+        from .mentorship import can_organize
+        if not person or not can_organize(person): abort(400,'接任者须为在组导师、博士生小导师或有组织权限的学生。')
         if uid!=meeting['organizer_id']:
             db.execute('UPDATE meetings SET organizer_id=%s WHERE id=%s',(uid,meeting_id))
             db.execute("INSERT INTO meeting_audit (meeting_id,kind,old_json,new_json,reason,operator_id,created_at) VALUES (%s,'handover',%s,%s,%s,%s,%s)",(meeting_id,dump(dict(organizer_id=meeting['organizer_id'])),dump(dict(organizer_id=uid)),reason,g.user['id'],now()))

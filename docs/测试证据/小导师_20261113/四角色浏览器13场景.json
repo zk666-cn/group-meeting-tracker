@@ -1,0 +1,18 @@
+{
+  "passed": true,
+  "checks": [
+    "registration-message-inside-card-auto-dismisses-and-no-simulation-banner",
+    "empty-first-teacher-import-student-number-and-123456-login",
+    "same-browser-four-tabs-independent-role-sessions-and-teacher-titles",
+    "header-click-desc-asc-short-levels-modal-validation-and-chinese-grade",
+    "student-self-password-change-new-password-login-and-no-recovery-page",
+    "teacher-reset-revokes-student-session-and-restores-default-password",
+    "teacher-publishes-real-meeting-visible-to-student",
+    "faculty-assistant-title-edit-master-assignment-and-independent-meeting",
+    "publisher-defaults-only-self-required-for-faculty-and-student-mentor",
+    "doctoral-mentor-private-report-ppt-suggestion-without-teacher-comments-or-tasks",
+    "removing-student-mentor-immediately-revokes-unshared-report-and-ppt",
+    "student-logout-does-not-log-out-other-two-tabs",
+    "same-database-reset-all-role-logins-expire-and-return-to-empty-first-registration"
+  ]
+}

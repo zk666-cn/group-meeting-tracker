@@ -18,7 +18,11 @@ def csrf():
 
 
 def public_user():
-    return None if g.user is None else {k: g.user[k] for k in ('id', 'username', 'name', 'role', 'is_organizer')}
+    if g.user is None:
+        return None
+    from .mentorship import is_student_mentor
+    return {**{k:g.user[k] for k in ('id','username','name','role','is_organizer','mentor_type','academic_title')},
+            'is_student_mentor':is_student_mentor(g.user)}
 
 
 def clean(value):
@@ -48,6 +52,7 @@ def install(app):
     aliases = {
         '/api/meetings/collect': 'planning.create',
         '/api/account/password': 'account.password',
+        '/api/advisees': 'mentorship.index',
         '/api/meetings/<int:meeting_id>/schedule': 'planning.detail',
         '/api/meetings/<int:meeting_id>/affairs': 'affairs.detail',
         '/api/dashboard': 'meetings.dashboard', '/api/meetings': 'meetings.dashboard', '/api/tasks': 'meetings.dashboard', '/api/meetings/new': 'meetings.create',

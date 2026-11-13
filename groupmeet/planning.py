@@ -14,7 +14,8 @@ bp=Blueprint('planning',__name__)
 
 
 def users():
-    return get_db().execute("SELECT id,name,role FROM users WHERE account_status='active' ORDER BY id").fetchall()
+    from .mentorship import with_roles
+    return with_roles(get_db().execute("SELECT id,name,role,mentor_type,academic_title FROM users WHERE account_status='active' ORDER BY id").fetchall())
 
 
 def config():
@@ -65,7 +66,7 @@ def slots(ranges):
 
 
 def calculation(mid,row):
-    people=get_db().execute('SELECT i.*,u.name,u.role FROM invitations i JOIN users u ON u.id=i.user_id WHERE meeting_id=%s ORDER BY u.id',(mid,)).fetchall()
+    people=get_db().execute('SELECT i.*,u.name,u.role,u.mentor_type,u.academic_title FROM invitations i JOIN users u ON u.id=i.user_id WHERE meeting_id=%s ORDER BY u.id',(mid,)).fetchall()
     answers=get_db().execute('SELECT * FROM availability_answers WHERE round_id=%s',(row['id'],)).fetchall()
     availability={r['user_id']:json.loads(r['free_json']) for r in answers}
     result=recommend(json.loads(row['ranges_json']),row['duration_minutes'],[p['user_id'] for p in people],[p['user_id'] for p in people if p['required']],availability)
@@ -82,7 +83,8 @@ def write_round(db,mid,cfg):
 @bp.route('/meetings/collect',methods=['GET','POST'])
 @login_required
 def create():
-    if g.user['role']!='teacher' and not g.user['is_organizer']: abort(403,'创建征集需要组织权限。')
+    from .mentorship import can_organize
+    if not can_organize(g.user): abort(403,'创建征集需要导师身份或组织权限。')
     if request.method=='POST':
         title=required_text('title','组会名称',120);location=required_text('location','地点',120);cfg=config()
         names,affiliations=request.form.getlist('guest_name'),request.form.getlist('guest_affiliation')

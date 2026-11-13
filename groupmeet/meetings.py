@@ -32,9 +32,12 @@ def dashboard():
 @bp.route('/meetings/new', methods=['GET', 'POST'])
 @login_required
 def create():
-    if g.user['role'] != 'teacher' and not g.user['is_organizer']:
+    from .mentorship import can_organize
+    if not can_organize(g.user):
         abort(403, '创建组会需要老师身份或组织权限。')
-    users = get_db().execute("SELECT id,name,role FROM users WHERE account_status='active' ORDER BY role,id").fetchall()
+    users = get_db().execute("SELECT id,name,role,mentor_type,academic_title FROM users WHERE account_status='active' ORDER BY role,id").fetchall()
+    from .mentorship import with_roles
+    users=with_roles(users)
     if request.method == 'POST':
         title = required_text('title', '组会名称', 120)
         location = required_text('location', '地点', 120)
@@ -92,8 +95,10 @@ def create():
 def detail(meeting_id):
     meeting = get_meeting(meeting_id)
     db = get_db()
-    people = db.execute('''SELECT i.*,u.name,u.role FROM invitations i JOIN users u ON u.id=i.user_id
+    people = db.execute('''SELECT i.*,u.name,u.role,u.mentor_type,u.academic_title FROM invitations i JOIN users u ON u.id=i.user_id
         WHERE i.meeting_id=%s ORDER BY i.reporter DESC,u.id''', (meeting_id,)).fetchall()
+    from .mentorship import with_roles
+    people=with_roles(people)
     reports = db.execute('''SELECT r.*,u.name author_name FROM reports r JOIN users u ON u.id=r.author_id
         WHERE r.meeting_id=%s ORDER BY r.id''', (meeting_id,)).fetchall()
     own = next((r for r in reports if r['author_id'] == g.user['id']), None)
@@ -122,15 +127,21 @@ def end(meeting_id):
 @login_required
 def history():
     db = get_db()
-    students = db.execute("SELECT id,name FROM users WHERE role='student' ORDER BY id").fetchall()
-    selected = g.user['id']
-    if g.user['role'] == 'teacher':
-        try:
-            selected = int(request.args.get('student', students[0]['id'] if students else g.user['id']))
-        except ValueError:
-            abort(400, '请选择有效的学生。')
-        if selected not in {u['id'] for u in students} and selected != g.user['id']:
-            abort(404, '找不到该成员。')
+    from .mentorship import advisees,is_student_mentor
+    guiding = is_student_mentor(g.user)
+    if g.user['role']=='teacher':
+        students=db.execute("SELECT id,name FROM users WHERE role='student' ORDER BY id").fetchall()
+        default=students[0]['id'] if students else g.user['id']
+    elif guiding:
+        students=[dict(id=g.user['id'],name=g.user['name']+'（本人）')]+[dict(id=r['id'],name=r['name']) for r in advisees(g.user['id'])]
+        default=g.user['id']
+    else:
+        students=[];default=g.user['id']
+    try:selected=int(request.args.get('student',default))
+    except ValueError:abort(400,'请选择有效的学生。')
+    if selected!=g.user['id'] and selected not in {u['id'] for u in students}:
+        abort(403,'不能回查该学生的汇报。')
+    private_history=g.user['role']=='teacher' or selected==g.user['id']
     reports = db.execute('''SELECT r.*,m.title meeting_title,m.start_at,m.status,
         (SELECT COUNT(*) FROM comments c WHERE c.report_id=r.id) comment_count
         FROM reports r JOIN meetings m ON m.id=r.meeting_id
@@ -138,8 +149,10 @@ def history():
     tasks = db.execute('''SELECT t.*,r.meeting_id,m.title meeting_title FROM tasks t
         JOIN comments c ON c.id=t.comment_id JOIN reports r ON r.id=c.report_id
         JOIN meetings m ON m.id=r.meeting_id WHERE t.owner_id=%s ORDER BY t.due_date,t.id''',
-        (selected,)).fetchall()
+        (selected,)).fetchall() if private_history else []
+    if not private_history:
+        for report in reports: report['comment_count']=0
     literature = db.execute('''SELECT l.*,r.title report_title,r.meeting_id,m.title meeting_title,m.start_at
         FROM report_literature l JOIN reports r ON r.id=l.report_id JOIN meetings m ON m.id=r.meeting_id
         WHERE r.author_id=%s ORDER BY m.start_at DESC,l.id''', (selected,)).fetchall()
-    return page('history.html', students=students, selected=selected, reports=reports, tasks=tasks, literature=literature)
+    return page('history.html', students=students, selected=selected, reports=reports, tasks=tasks, literature=literature,can_choose_students=g.user['role']=='teacher' or guiding,guidance_view=not private_history)

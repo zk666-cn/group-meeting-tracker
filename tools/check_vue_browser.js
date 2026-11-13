@@ -99,7 +99,7 @@ async function main() {
       await go('/register');
       await wait("document.querySelector('[name=group_name]')",'initial setup form');
       assert.equal(await evaluate("!document.querySelector('[name=join_code]') && document.querySelector('h2').textContent==='初始化课题组'"),true);
-      await evaluate("Object.entries({group_name:'独立课题组',username:'first_mentor',name:'首位导师',password:'Demo12345!',confirm_password:'Demo12345!'}).forEach(([name,value])=>{document.querySelector('[name='+name+']').value=value});document.querySelector('form[data-native]').requestSubmit()");
+      await evaluate("Object.entries({group_name:'独立课题组',username:'first_mentor',name:'首位导师',password:'Demo12345!',confirm_password:'Demo12345!',academic_title:'讲师'}).forEach(([name,value])=>{document.querySelector('[name='+name+']').value=value});document.querySelector('form[data-native]').requestSubmit()");
       await wait("location.pathname==='/login' && document.body.textContent.includes('注册成功')",'first mentor created');
       await login('first_mentor');
       await go('/join-settings');
@@ -290,7 +290,7 @@ async function main() {
     await wait("location.pathname==='/login' && document.querySelector('.login-layout')",'logout for mentor registration');
     await go('/register');
     assert.equal(await evaluate("document.querySelector('h2').textContent==='导师注册' && !document.body.textContent.includes('学生注册')"),true);
-    await fill({join_code:mentorCode,username:'mentor_new',name:'新导师',password:'Demo12345!',confirm_password:'Demo12345!'});
+    await fill({join_code:mentorCode,username:'mentor_new',name:'新导师',password:'Demo12345!',confirm_password:'Demo12345!',academic_title:'讲师'});
     await evaluate("document.querySelector('form[data-native]').requestSubmit()");
     await wait("location.pathname==='/login' && document.body.textContent.includes('注册成功')",'mentor registered');
     await login('mentor_new');

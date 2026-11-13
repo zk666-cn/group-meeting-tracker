@@ -64,4 +64,54 @@ def manage():
                        (code, enabled, g.user['id'], now()))
         flash('加入码已更新，原加入码立即失效。' if action == 'rotate' else ('已暂停成员注册。' if action == 'pause' else '已开放成员注册。'), 'success')
         return redirect(url_for('registration.manage'))
-    return page('teacher_invitation.html', settings=dict(settings()))
+    mentors = get_db().execute("SELECT id,name,username,mentor_type,academic_title FROM users WHERE role='teacher' AND account_status='active' ORDER BY id").fetchall()
+    return page('teacher_invitation.html', settings=dict(settings()), mentors=mentors,
+                can_assign_mentors=g.user['mentor_type']=='primary')
+
+
+@bp.post('/mentors/<int:mentor_id>/type')
+@login_required
+def set_mentor_type(mentor_id):
+    target_type = request.form.get('mentor_type')
+    if g.user['role'] != 'teacher' or g.user['mentor_type'] != 'primary':
+        abort(403, '只有大导师可以设置导师身份。')
+    if target_type not in {'primary','assistant'}:
+        abort(400, '请选择大导师或小导师。')
+    with transaction() as db:
+        settings(lock=True)
+        actor = db.execute('SELECT role,mentor_type FROM users WHERE id=%s', (g.user['id'],)).fetchone()
+        if actor['role'] != 'teacher' or actor['mentor_type'] != 'primary':
+            abort(403, '导师身份已调整，请刷新页面。')
+        target = db.execute("SELECT * FROM users WHERE id=%s AND role='teacher' AND account_status='active' FOR UPDATE", (mentor_id,)).fetchone()
+        if not target:
+            abort(404, '找不到在组导师。')
+        if target['mentor_type']=='primary' and target_type=='assistant':
+            count = db.execute("SELECT COUNT(*) FROM users WHERE role='teacher' AND mentor_type='primary' AND account_status='active'").fetchone()[0]
+            if count <= 1:
+                abort(409, '课题组至少保留一位大导师。')
+        db.execute('UPDATE users SET mentor_type=%s WHERE id=%s', (target_type,mentor_id))
+        if target_type=='primary':
+            db.execute('DELETE FROM student_mentors WHERE mentor_id=%s',(mentor_id,))
+    flash('导师身份已更新。', 'success')
+    return redirect(url_for('registration.manage'))
+
+
+@bp.post('/mentors/<int:mentor_id>/profile')
+@login_required
+def mentor_profile(mentor_id):
+    from .mentorship import TITLES
+    title=request.form.get('academic_title','')
+    if g.user['role']!='teacher' or (g.user['mentor_type']!='primary' and g.user['id']!=mentor_id):
+        abort(403,'只能修改本人职称，或由大导师修改。')
+    if title not in TITLES:
+        abort(400,'职称请选择教授、副教授或讲师。')
+    with transaction() as db:
+        settings(lock=True)
+        actor=db.execute('SELECT role,mentor_type FROM users WHERE id=%s',(g.user['id'],)).fetchone()
+        if actor['role']!='teacher' or (actor['mentor_type']!='primary' and g.user['id']!=mentor_id):
+            abort(403,'导师身份已调整，请刷新页面。')
+        if not db.execute("SELECT id FROM users WHERE id=%s AND role='teacher' AND account_status='active' FOR UPDATE",(mentor_id,)).fetchone():
+            abort(404,'找不到在组导师。')
+        db.execute('UPDATE users SET academic_title=%s WHERE id=%s',(title,mentor_id))
+    flash('导师职称已更新。','success')
+    return redirect(url_for('registration.manage'))

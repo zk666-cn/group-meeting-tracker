@@ -5,5 +5,5 @@
 {% for key,label in [('abstract','摘要'),('progress','本次进展'),('problems','遇到的问题'),('next_plan','下一步计划')] %}<label>{{ label }}{% if key=='progress' %}<span class="muted"> · 必填</span>{% endif %}<textarea name="{{ key }}" rows="{{ 4 if key=='progress' else 3 }}" maxlength="10000" {% if key=='progress' %}required{% endif %}>{{ report[key] if report else '' }}</textarea></label>{% endfor %}
 <label>PPT 附件<input type="file" name="ppt" accept=".pptx"><small>仅支持 PPTX，单个文件不超过 20 MiB。{{ '不选文件则保留原附件；上传新文件将替换原附件。' if attachment else '' }}</small></label>
 {% if attachment %}<p class="hint">当前文件：{{ attachment.original_name }}</p>{% endif %}
-<label class="checkbox-line"><input type="checkbox" name="shared" value="yes" {% if report and report.shared %}checked{% endif %}>将本次汇报及 PPT 共享给组内成员</label><p class="hint">默认仅本人和老师可查看。个人点评和事项结果继续按本人和老师的权限查看。</p>
+<label class="checkbox-line"><input type="checkbox" name="shared" value="yes" {% if report and report.shared %}checked{% endif %}>将本次汇报及 PPT 共享给组内成员</label><p class="hint">未共享资料仅本人、教师及当前小导师可看；个人点评和事项结果仍仅本人及教师可看。</p>
 <div class="form-actions"><button class="button">保存汇报</button></div></form>{% endblock %}

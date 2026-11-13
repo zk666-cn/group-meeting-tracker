@@ -14,6 +14,7 @@ import TeacherInvitation from './views/TeacherInvitation.vue'
 import Schedule from './views/Schedule.vue'
 import Affairs from './views/Affairs.vue'
 import AccountPassword from './views/AccountPassword.vue'
+import Advisees from './views/Advisees.vue'
 import { session, state } from './api'
 import '../../groupmeet/static/style.css'
 import './style.css'
@@ -22,6 +23,7 @@ const router = createRouter({ history: createWebHistory(), routes: [
   { path: '/login', component: Auth, meta: { auth: false } },
   { path: '/register', component: Auth, meta: { auth: false } },
   { path: '/account/password', component: AccountPassword },
+  { path: '/advisees', component: Advisees },
   { path: '/', component: Dashboard },
   { path: '/meetings', component: Dashboard, props: { section: 'meetings' } },
   { path: '/tasks', component: Dashboard, props: { section: 'tasks' } }, { path: '/meetings/new', component: MeetingForm },

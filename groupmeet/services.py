@@ -17,8 +17,9 @@ def can_manage_meeting(user_id, meeting_id):
     """Only meeting administration; never grants approval or private-file access."""
     user = get_db().execute('SELECT * FROM users WHERE id=%s', (user_id,)).fetchone()
     meeting = get_meeting(meeting_id)
+    from .mentorship import can_organize
     return bool(user and (user['role'] == 'teacher' or
-                          (user['is_organizer'] and meeting['organizer_id'] == user_id)))
+                          (can_organize(user) and meeting['organizer_id'] == user_id)))
 
 
 def get_material_status(meeting_id):
@@ -34,7 +35,8 @@ def get_material_status(meeting_id):
 
 
 def can_read_report(user, report):
-    return bool(user['role'] == 'teacher' or user['id'] == report['author_id'] or report['shared'])
+    from .mentorship import can_guide
+    return bool(user['role'] == 'teacher' or user['id'] == report['author_id'] or report['shared'] or can_guide(user['id'], report['author_id']))
 
 
 def get_report(report_id):

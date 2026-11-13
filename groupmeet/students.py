@@ -35,6 +35,12 @@ def year_name(number):
     return (digits[tens] if tens > 1 else '') + '十' + (digits[ones] if ones else '')
 
 
+def grade_label(row):
+    level='本科' if row['study_level']=='本科生' else row['study_level']
+    return (f"{level}{year_name(academic_year()-row['entry_year']+1)}年级"
+            if row['entry_year'] and level and row['entry_year']<=academic_year() else '待完善')
+
+
 def validate_year_level(year, level):
     try:
         year = int(year)
@@ -87,12 +93,14 @@ def find_existing(no):
 @login_required
 def index():
     teacher()
-    rows = get_db().execute("SELECT id,username,name,student_no,entry_year,study_level,account_status,is_organizer FROM users WHERE role='student' ORDER BY account_status,entry_year DESC,id").fetchall()
+    rows = get_db().execute("""SELECT s.id,s.username,s.name,s.student_no,s.entry_year,s.study_level,s.account_status,s.is_organizer,
+        a.mentor_id assistant_mentor_id,m.name assistant_mentor_name,m.role assistant_mentor_role,
+        m.academic_title assistant_mentor_title FROM users s LEFT JOIN student_mentors a ON a.student_id=s.id
+        LEFT JOIN users m ON m.id=a.mentor_id WHERE s.role='student' ORDER BY s.account_status,s.entry_year DESC,s.id""").fetchall()
     for row in rows:
-        level = '本科' if row['study_level'] == '本科生' else row['study_level']
-        row['grade'] = (f"{level}{year_name(academic_year() - row['entry_year'] + 1)}年级"
-                        if row['entry_year'] and row['study_level'] and row['entry_year'] <= academic_year() else '待完善')
-    return page('students.html', students=rows)
+        row['grade']=grade_label(row)
+    from .mentorship import candidates
+    return page('students.html', students=rows,mentor_candidates=candidates())
 
 
 @bp.post('/students/preview')
@@ -134,6 +142,8 @@ def manage(student_id):
     teacher()
     action = request.form.get('action')
     with transaction() as db:
+        from .registration import settings
+        settings(lock=True)
         row = db.execute("SELECT * FROM users WHERE id=%s AND role='student' FOR UPDATE", (student_id,)).fetchone()
         if not row:
             abort(404, '学生不存在。')
@@ -141,12 +151,17 @@ def manage(student_id):
             level = request.form.get('study_level', '')
             level = LEVEL_ALIASES.get(level, level)
             year = validate_year_level(request.form.get('entry_year'), level)
+            from .mentorship import assign
+            assign(db,row,level,request.form.get('assistant_mentor_id'))
+            if level!='博士':
+                db.execute('DELETE FROM student_mentors WHERE mentor_id=%s', (student_id,))
             db.execute('UPDATE users SET entry_year=%s,study_level=%s WHERE id=%s', (year, level, student_id))
         elif action in {'grant_organizer', 'revoke_organizer'}:
             if row['account_status'] != 'active':
                 abort(409, '只能为在组学生设置组织权限。')
             db.execute('UPDATE users SET is_organizer=%s WHERE id=%s', (int(action == 'grant_organizer'), student_id))
         elif action in {'graduated', 'withdrawn'}:
+            db.execute('DELETE FROM student_mentors WHERE student_id=%s OR mentor_id=%s',(student_id,student_id))
             db.execute('UPDATE users SET account_status=%s,is_organizer=0 WHERE id=%s', (action, student_id))
         elif action == 'reset' and row['account_status'] == 'active':
             password = INITIAL_PASSWORD

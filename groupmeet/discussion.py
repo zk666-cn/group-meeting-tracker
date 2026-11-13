@@ -20,10 +20,12 @@ def context(report):
     feedback = get_db().execute('''SELECT f.*,u.name author_name,e.name expert_name,e.affiliation
         FROM report_feedback f JOIN users u ON u.id=f.author_id
         LEFT JOIN meeting_guests e ON e.id=f.guest_id WHERE f.report_id=%s''' + condition + ' ORDER BY f.id', args).fetchall()
+    from .mentorship import can_guide
+    is_advisor=can_guide(g.user['id'],report['author_id'])
     record = can_record_expert(report)
     guests = get_db().execute('SELECT id,name,affiliation FROM meeting_guests WHERE meeting_id=%s ORDER BY id',
                               (report['meeting_id'],)).fetchall() if record else []
-    return dict(feedback=feedback, guests=guests, can_record_expert=record,
+    return dict(feedback=feedback, guests=guests, can_record_expert=record,is_advisor=is_advisor,
                 can_suggest=g.user['role'] == 'student' and g.user['id'] != report['author_id'])
 
 

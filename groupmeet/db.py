@@ -132,6 +132,8 @@ def init_db():
         'entry_year': 'INT NULL', 'study_level': 'VARCHAR(12) NULL',
         'account_status': "VARCHAR(12) NOT NULL DEFAULT 'active'",
         'auth_version': 'INT NOT NULL DEFAULT 0',
+        'mentor_type': "ENUM('primary','assistant') NOT NULL DEFAULT 'primary'",
+        'academic_title': 'VARCHAR(16) NULL',
     }
     for name, definition in additions.items():
         if name not in columns:

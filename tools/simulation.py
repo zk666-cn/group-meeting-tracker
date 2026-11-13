@@ -15,7 +15,7 @@ from groupmeet.db import connect, init_db
 from groupmeet.mysql_config import read_config
 from groupmeet.seed import seed_demo
 
-CHANNELS = ((5011, '导师窗口'), (5012, '学生组织者窗口'), (5013, '学生窗口'))
+CHANNELS = ((5011, '大导师窗口'), (5014, '小导师窗口'), (5012, '学生组织者窗口'), (5013, '学生窗口'))
 
 
 class SimulationWorkspace:
@@ -110,6 +110,11 @@ class SimulationWorkspace:
                         for uid, no in [(2, '20260001'), (3, '20260002')]:
                             get_db().execute('UPDATE users SET username=%s,student_no=%s,entry_year=%s,study_level=%s,password_hash=%s WHERE id=%s',
                                 (no, no, academic_year(), '硕士', generate_password_hash(INITIAL_PASSWORD), uid))
+                        get_db().execute("INSERT INTO users (username,name,password_hash,role,mentor_type) VALUES (%s,%s,%s,'teacher','assistant')",
+                            ('assistant','何老师',generate_password_hash('Demo12345!')))
+                        get_db().execute("UPDATE users SET academic_title='教授' WHERE id=1")
+                        get_db().execute("UPDATE users SET academic_title='讲师' WHERE username='assistant'")
+                        get_db().execute("UPDATE users SET study_level='博士' WHERE id=2")
                 # Verify the resolved deletion target is exactly this workspace's attachments.
                 target = self.directory / name / 'attachments'
                 if target.resolve() != self.directory / name / 'attachments':

@@ -19,7 +19,7 @@ class VueTests(MySQLWorkflowFixture):
         self.assertEqual(response.get_json()['redirect'], '/')
         self.assertIn('Expires=', response.headers['Set-Cookie'])
         user = self.client.get('/api/session').get_json()['user']
-        self.assertEqual(set(user), {'id', 'username', 'name', 'role', 'is_organizer'})
+        self.assertEqual(set(user), {'id', 'username', 'name', 'role', 'is_organizer','mentor_type','academic_title','is_student_mentor'})
 
     def test_api_privacy_and_teacher_permission(self):
         self.login('student')

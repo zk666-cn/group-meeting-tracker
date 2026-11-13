@@ -82,11 +82,11 @@ def edit(meeting_id):
 def detail(report_id):
     report = get_report(report_id)
     if not can_read_report(g.user, report):
-        abort(403, '这份汇报尚未共享，仅本人和老师可以查看。')
+        abort(403, '没有权限查看这份汇报。')
     db = get_db()
     # Sharing a PPT/report does not share private teacher comments or task results.
     private = g.user['role'] == 'teacher' or g.user['id'] == report['author_id']
-    comments = db.execute('''SELECT c.*,u.name teacher_name FROM comments c JOIN users u ON u.id=c.teacher_id
+    comments = db.execute('''SELECT c.*,u.name teacher_name,u.academic_title teacher_title FROM comments c JOIN users u ON u.id=c.teacher_id
         WHERE c.report_id=%s ORDER BY c.id''', (report_id,)).fetchall() if private else []
     tasks = db.execute('''SELECT t.* FROM tasks t JOIN comments c ON c.id=t.comment_id
         WHERE c.report_id=%s ORDER BY t.id''', (report_id,)).fetchall() if private else []
@@ -104,7 +104,7 @@ def download(attachment_id):
         abort(404, '附件不存在。')
     if row['report_id']:
         if not can_read_report(g.user, get_report(row['report_id'])):
-            abort(403, '未共享的 PPT 仅本人和老师可下载。')
+            abort(403, '没有权限下载这份 PPT。')
     else:
         update = get_db().execute('SELECT task_id FROM task_updates WHERE id=%s',
                                   (row['update_id'],)).fetchone()

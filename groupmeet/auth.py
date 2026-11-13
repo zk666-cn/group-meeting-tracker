@@ -21,6 +21,7 @@ def register():
         name = request.form.get('name', '').strip()
         password = request.form.get('password', '')
         confirm = request.form.get('confirm_password', '')
+        title = request.form.get('academic_title','').strip()
         error = None
         if not re.fullmatch(r'[A-Za-z0-9_]{3,32}', username):
             error = '账号须为3—32位英文字母、数字或下划线，区分大小写。'
@@ -30,6 +31,8 @@ def register():
             error = '密码须为8—128位，不能全部为空格。'
         elif password != confirm:
             error = '两次输入的密码不一致。'
+        elif title and title not in {'教授','副教授','讲师'}:
+            error = '职称请选择教授、副教授或讲师。'
         if error:
             return page('register.html', error=error, **registration_context()), 400
         # The role is fixed server-side; submitted identity/permission fields are ignored.
@@ -49,8 +52,8 @@ def register():
                         from flask import abort
                         abort(409, '本系统已完成初始化，请登录或使用导师加入码注册。')
                     verify_code(row, request.form.get('join_code', ''))
-                db.execute('''INSERT INTO users (username,name,password_hash,role,is_organizer)
-                    VALUES (%s,%s,%s,'teacher',0)''', (username, name, password_hash))
+                db.execute('''INSERT INTO users (username,name,password_hash,role,is_organizer,mentor_type,academic_title)
+                    VALUES (%s,%s,%s,'teacher',0,%s,%s)''', (username, name, password_hash, 'primary' if initial else 'assistant',title or None))
         except pymysql.IntegrityError as error:
             if error.args[0] != 1062:
                 raise
