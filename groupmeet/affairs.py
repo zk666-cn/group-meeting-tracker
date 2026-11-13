@@ -1,0 +1,289 @@
+"""Current schedule, leave evidence, actual attendance and checked archiving."""
+import json
+from datetime import datetime
+from pathlib import Path
+from flask import Blueprint, abort, current_app, flash, g, redirect, request, send_from_directory
+from . import now
+from .auth import login_required
+from .db import get_db, transaction
+from .files import prepare_upload
+from .services import can_manage_meeting, get_material_status, get_meeting, required_text
+from .ui import page
+
+bp = Blueprint('affairs', __name__)
+
+
+def dump(value):
+    return json.dumps(value, ensure_ascii=False, separators=(',', ':'))
+
+
+def manager(mid):
+    if not can_manage_meeting(g.user['id'], mid):
+        abort(403, '只能管理自己负责的组会。')
+
+
+def teacher():
+    if g.user['role'] != 'teacher':
+        abort(403, '该操作仅限导师办理。')
+
+
+def invited(mid, uid):
+    row = get_db().execute('SELECT i.*,u.name,u.role FROM invitations i JOIN users u ON u.id=i.user_id WHERE i.meeting_id=%s AND i.user_id=%s', (mid, uid)).fetchone()
+    if not row:
+        abort(403, '该成员不在本场参会名单中。')
+    return row
+
+
+def revision(meeting):
+    try:
+        valid = int(request.form.get('schedule_revision', '')) == meeting['schedule_revision']
+    except ValueError:
+        valid = False
+    if not valid:
+        abort(409, '会议安排已改变，请刷新后按当前安排操作。')
+
+
+def times():
+    try:
+        start, end = [datetime.fromisoformat(request.form.get(k, '')) for k in ('start_at','end_at')]
+        if start.tzinfo or end.tzinfo or start >= end:
+            raise ValueError
+        return start.isoformat(timespec='seconds'), end.isoformat(timespec='seconds')
+    except ValueError:
+        abort(400, '起止时间无效，结束时间须晚于开始时间。')
+
+
+def attendance_rows(meeting):
+    rows = get_db().execute('''SELECT i.user_id,u.name,u.role,a.arrived,a.checked_at,l.status leave_status
+        FROM invitations i JOIN users u ON u.id=i.user_id
+        LEFT JOIN attendance a ON a.meeting_id=i.meeting_id AND a.user_id=i.user_id AND a.schedule_revision=%s
+        LEFT JOIN leaves l ON l.meeting_id=i.meeting_id AND l.user_id=i.user_id AND l.schedule_revision=%s
+        WHERE i.meeting_id=%s ORDER BY u.id''', (meeting['schedule_revision'], meeting['schedule_revision'], meeting['id'])).fetchall()
+    counts = dict(present=0, excused=0, absent=0, unchecked=0)
+    for row in rows:
+        category = 'unchecked' if row['arrived'] is None else 'present' if row['arrived'] else 'excused' if row['leave_status']=='approved' else 'absent'
+        row['category'] = category
+        counts[category] += 1
+    return rows, counts
+
+
+@bp.get('/meetings/<int:meeting_id>/affairs')
+@login_required
+def detail(meeting_id):
+    meeting = get_meeting(meeting_id)
+    db = get_db()
+    people, counts = attendance_rows(meeting)
+    leaves = db.execute('''SELECT l.*,u.name FROM leaves l JOIN users u ON u.id=l.user_id
+        WHERE l.meeting_id=%s ORDER BY l.schedule_revision DESC,l.id''', (meeting_id,)).fetchall()
+    for row in leaves:
+        if g.user['role'] != 'teacher' and row['user_id'] != g.user['id']:
+            row['reason'], row['teacher_note'] = '', ''
+    can_manage = can_manage_meeting(g.user['id'], meeting_id)
+    can_read_assets = can_manage or any(p['user_id']==g.user['id'] for p in people)
+    assets = db.execute('SELECT id,original_name,size_bytes,created_at FROM meeting_assets WHERE meeting_id=%s ORDER BY id', (meeting_id,)).fetchall() if can_read_assets else []
+    notes = db.execute('SELECT body,updated_at FROM meeting_notes WHERE meeting_id=%s', (meeting_id,)).fetchone() if can_read_assets else None
+    changes = db.execute('''SELECT x.*,u.name operator_name FROM meeting_audit x JOIN users u ON u.id=x.operator_id
+        WHERE x.meeting_id=%s ORDER BY x.id''', (meeting_id,)).fetchall()
+    corrections = db.execute('''SELECT c.*,u.name operator_name,s.name student_name FROM attendance_corrections c
+        JOIN users u ON u.id=c.operator_id JOIN users s ON s.id=c.user_id WHERE c.meeting_id=%s ORDER BY c.id''', (meeting_id,)).fetchall() if g.user['role']=='teacher' else []
+    archive = db.execute('SELECT snapshot_json,created_at FROM archive_records WHERE meeting_id=%s', (meeting_id,)).fetchone()
+    organizers = db.execute("SELECT id,name FROM users WHERE role='student' AND is_organizer=1 AND account_status='active' ORDER BY id").fetchall() if g.user['role']=='teacher' else []
+    return page('affairs.html', meeting=meeting, people=people, counts=counts, leaves=leaves,
+                materials=get_material_status(meeting_id), can_manage=can_manage,
+                can_read_assets=can_read_assets, assets=assets, notes=notes, changes=changes,
+                corrections=corrections, archive=archive, organizers=organizers)
+
+
+@bp.post('/meetings/<int:meeting_id>/reschedule')
+@login_required
+def reschedule(meeting_id):
+    start, end = times()
+    reason = required_text('reason','改期原因',2000)
+    with transaction(('meetings', meeting_id)) as db:
+        meeting = get_meeting(meeting_id)
+        manager(meeting_id); revision(meeting)
+        if meeting['status'] != 'published' or meeting['start_at'] <= now() or start <= now():
+            abort(409, '只能在会前调整已发布组会，且新时间必须在将来。')
+        if request.form.get('confirmed') != 'yes':
+            abort(400, '请确认已与导师及必到人员协调新时间。')
+        if (start,end) != (meeting['start_at'],meeting['end_at']):
+            old = dict(start_at=meeting['start_at'],end_at=meeting['end_at'],revision=meeting['schedule_revision'])
+            new = dict(start_at=start,end_at=end,revision=meeting['schedule_revision']+1)
+            db.execute("UPDATE meetings SET start_at=%s,end_at=%s,schedule_revision=schedule_revision+1,schedule_source='manual' WHERE id=%s", (start,end,meeting_id))
+            db.execute("INSERT INTO meeting_audit (meeting_id,kind,old_json,new_json,reason,operator_id,created_at) VALUES (%s,'schedule',%s,%s,%s,%s,%s)", (meeting_id,dump(old),dump(new),reason,g.user['id'],now()))
+    flash('当前安排已更新；旧请假保留历史，请按新时间重新确认。','success')
+    return redirect(f'/meetings/{meeting_id}/affairs')
+
+
+@bp.post('/meetings/<int:meeting_id>/leave')
+@login_required
+def apply_leave(meeting_id):
+    with transaction(('meetings',meeting_id)) as db:
+        meeting=get_meeting(meeting_id); revision(meeting)
+        invited(meeting_id,g.user['id'])
+        if g.user['role']!='student': abort(403,'请假入口仅面向学生。')
+        if meeting['status']!='published' or meeting['start_at']<=now(): abort(409,'只能在会前申请或修改请假。')
+        row=db.execute('SELECT * FROM leaves WHERE meeting_id=%s AND schedule_revision=%s AND user_id=%s', (meeting_id,meeting['schedule_revision'],g.user['id'])).fetchone()
+        action=request.form.get('action')
+        if action=='withdraw':
+            if not row or row['status']!='pending': abort(409,'只能撤销待审批申请。')
+            db.execute("UPDATE leaves SET status='withdrawn',updated_at=%s WHERE id=%s",(now(),row['id']))
+        elif action=='apply':
+            reason=required_text('reason','请假说明',2000)
+            if row and row['status'] not in {'pending','withdrawn'}: abort(409,'本次申请已经审批。')
+            if row:
+                db.execute("UPDATE leaves SET status='pending',reason=%s,updated_at=%s WHERE id=%s",(reason,now(),row['id']))
+            else:
+                db.execute("INSERT INTO leaves (meeting_id,schedule_revision,user_id,status,source,reason,teacher_note,created_at,updated_at) VALUES (%s,%s,%s,'pending','student_application',%s,'',%s,%s)",(meeting_id,meeting['schedule_revision'],g.user['id'],reason,now(),now()))
+        else: abort(400,'不支持的请假操作。')
+    flash('请假记录已更新。','success')
+    return redirect(f'/meetings/{meeting_id}/affairs')
+
+
+@bp.post('/meetings/<int:meeting_id>/leaves/<int:leave_id>/review')
+@login_required
+def review_leave(meeting_id,leave_id):
+    teacher()
+    with transaction(('meetings',meeting_id)) as db:
+        meeting=get_meeting(meeting_id); revision(meeting)
+        row=db.execute('SELECT * FROM leaves WHERE id=%s AND meeting_id=%s',(leave_id,meeting_id)).fetchone()
+        if not row: abort(404,'申请不存在。')
+        if meeting['status'] not in {'published','ended'} or row['schedule_revision']!=meeting['schedule_revision'] or row['status']!='pending': abort(409,'只能审批当前安排的待处理申请。')
+        decision=request.form.get('decision')
+        if decision not in {'approved','rejected'}: abort(400,'请选择同意或拒绝。')
+        note=request.form.get('teacher_note','').strip()
+        if len(note)>2000: abort(400,'审批说明过长。')
+        db.execute('UPDATE leaves SET status=%s,teacher_note=%s,reviewer_id=%s,updated_at=%s WHERE id=%s',(decision,note,g.user['id'],now(),leave_id))
+    flash('请假审批已保存。','success')
+    return redirect(f'/meetings/{meeting_id}/affairs')
+
+
+@bp.post('/meetings/<int:meeting_id>/attendance')
+@login_required
+def attendance(meeting_id):
+    with transaction(('meetings',meeting_id)) as db:
+        meeting=get_meeting(meeting_id);manager(meeting_id);revision(meeting)
+        if meeting['status']!='ended': abort(409,'请在组会结束后核对出勤；归档后由导师办理更正。')
+        try: uid=int(request.form.get('user_id',''))
+        except ValueError: abort(400,'成员编号无效。')
+        invited(meeting_id,uid)
+        value=request.form.get('arrived')
+        if value not in {'0','1'}: abort(400,'请明确核对是否实际到场。')
+        db.execute('''INSERT INTO attendance (meeting_id,schedule_revision,user_id,arrived,checked_by,checked_at)
+            VALUES (%s,%s,%s,%s,%s,%s) ON DUPLICATE KEY UPDATE arrived=VALUES(arrived),checked_by=VALUES(checked_by),checked_at=VALUES(checked_at)''', (meeting_id,meeting['schedule_revision'],uid,int(value),g.user['id'],now()))
+    flash('实际到场已核对。','success')
+    return redirect(f'/meetings/{meeting_id}/affairs')
+
+
+@bp.post('/meetings/<int:meeting_id>/corrections')
+@login_required
+def correct(meeting_id):
+    teacher(); reason=required_text('reason','更正或补录依据',2000)
+    with transaction(('meetings',meeting_id)) as db:
+        meeting=get_meeting(meeting_id);revision(meeting)
+        try: uid=int(request.form.get('user_id',''))
+        except ValueError: abort(400,'成员编号无效。')
+        person=invited(meeting_id,uid);target=request.form.get('target');value=request.form.get('value')
+        if value not in {'0','1'}: abort(400,'请选择有效的新值。')
+        args=(meeting_id,meeting['schedule_revision'],uid)
+        if target=='arrival':
+            if meeting['status'] not in {'ended','archived'}: abort(409,'会后才能更正实际到场事实。')
+            old=db.execute('SELECT arrived FROM attendance WHERE meeting_id=%s AND schedule_revision=%s AND user_id=%s',args).fetchone()
+            new=dict(arrived=int(value))
+            db.execute('''INSERT INTO attendance (meeting_id,schedule_revision,user_id,arrived,checked_by,checked_at)
+                VALUES (%s,%s,%s,%s,%s,%s) ON DUPLICATE KEY UPDATE arrived=VALUES(arrived),checked_by=VALUES(checked_by),checked_at=VALUES(checked_at)''',(*args,int(value),g.user['id'],now()))
+        elif target=='leave':
+            if meeting['status'] not in {'published','ended','archived'} or person['role']!='student': abort(409,'当前不能补录或更正准假依据。')
+            old=db.execute('SELECT * FROM leaves WHERE meeting_id=%s AND schedule_revision=%s AND user_id=%s',args).fetchone()
+            new=dict(status='approved' if value=='1' else 'rejected',teacher_note=reason)
+            if old:
+                db.execute('UPDATE leaves SET status=%s,teacher_note=%s,reviewer_id=%s,updated_at=%s WHERE id=%s',(new['status'],reason,g.user['id'],now(),old['id']))
+            else:
+                db.execute('''INSERT INTO leaves (meeting_id,schedule_revision,user_id,status,source,reason,teacher_note,reviewer_id,created_at,updated_at)
+                    VALUES (%s,%s,%s,%s,'teacher_record','会前口头准假依据补录',%s,%s,%s,%s)''',(*args,new['status'],reason,g.user['id'],now(),now()))
+        else: abort(400,'到场事实与准假依据须分别办理。')
+        db.execute('INSERT INTO attendance_corrections (meeting_id,schedule_revision,user_id,target,old_json,new_json,reason,operator_id,created_at) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)', (*args,target,dump(old),dump(new),reason,g.user['id'],now()))
+    flash('更正已留痕保存，出勤类别已按当前依据重算。','success')
+    return redirect(f'/meetings/{meeting_id}/affairs')
+
+
+@bp.post('/meetings/<int:meeting_id>/archive')
+@login_required
+def archive(meeting_id):
+    with transaction(('meetings',meeting_id)) as db:
+        meeting=get_meeting(meeting_id);manager(meeting_id);revision(meeting)
+        if meeting['status']!='ended': abort(409,'只能归档已结束的组会。')
+        people,counts=attendance_rows(meeting)
+        pending=db.execute("SELECT COUNT(*) FROM leaves WHERE meeting_id=%s AND schedule_revision=%s AND status='pending'",(meeting_id,meeting['schedule_revision'])).fetchone()[0]
+        if counts['unchecked'] or pending: abort(409,'归档前须逐人核对出勤，并处理当前安排的待审批请假。')
+        if request.form.get('confirmed')!='yes': abort(400,'请核对并确认材料清单，缺失项将带标记归档。')
+        materials=get_material_status(meeting_id)
+        snapshot=dict(schedule_revision=meeting['schedule_revision'],attendance=people,counts=counts,materials=materials)
+        db.execute('INSERT INTO archive_records (meeting_id,snapshot_json,operator_id,created_at) VALUES (%s,%s,%s,%s)',(meeting_id,dump(snapshot),g.user['id'],now()))
+        db.execute("UPDATE meetings SET status='archived' WHERE id=%s",(meeting_id,))
+    flash('组会已归档，材料缺失及本次核对快照已保留。','success')
+    return redirect(f'/meetings/{meeting_id}/affairs')
+
+
+@bp.post('/meetings/<int:meeting_id>/handover')
+@login_required
+def handover(meeting_id):
+    teacher();reason=required_text('reason','交接原因',2000)
+    with transaction(('meetings',meeting_id)) as db:
+        meeting=get_meeting(meeting_id)
+        if meeting['status']=='archived': abort(409,'已归档组会不能交接负责人。')
+        try: uid=int(request.form.get('organizer_id',''))
+        except ValueError: abort(400,'请选择有效组织者。')
+        person=db.execute("SELECT id FROM users WHERE id=%s AND role='student' AND is_organizer=1 AND account_status='active' FOR UPDATE",(uid,)).fetchone()
+        if not person: abort(400,'接任者须为在组且有组织权限的学生。')
+        if uid!=meeting['organizer_id']:
+            db.execute('UPDATE meetings SET organizer_id=%s WHERE id=%s',(uid,meeting_id))
+            db.execute("INSERT INTO meeting_audit (meeting_id,kind,old_json,new_json,reason,operator_id,created_at) VALUES (%s,'handover',%s,%s,%s,%s,%s)",(meeting_id,dump(dict(organizer_id=meeting['organizer_id'])),dump(dict(organizer_id=uid)),reason,g.user['id'],now()))
+    flash('负责人已交接，后续会务按新负责人校验。','success')
+    return redirect(f'/meetings/{meeting_id}/affairs')
+
+
+@bp.post('/meetings/<int:meeting_id>/notes')
+@login_required
+def notes(meeting_id):
+    body=request.form.get('body','').strip()
+    if len(body)>10000: abort(400,'纪要最多10000字。')
+    with transaction(('meetings',meeting_id)) as db:
+        manager(meeting_id)
+        if get_meeting(meeting_id)['status']!='ended': abort(409,'纪要须在会后归档前整理。')
+        db.execute('''INSERT INTO meeting_notes (meeting_id,body,operator_id,updated_at) VALUES (%s,%s,%s,%s)
+            ON DUPLICATE KEY UPDATE body=VALUES(body),operator_id=VALUES(operator_id),updated_at=VALUES(updated_at)''',(meeting_id,body,g.user['id'],now()))
+    flash('纪要已保存。','success')
+    return redirect(f'/meetings/{meeting_id}/affairs')
+
+
+@bp.post('/meetings/<int:meeting_id>/photos')
+@login_required
+def photo(meeting_id):
+    manager(meeting_id)
+    upload=request.files.get('photo')
+    if not upload or Path(upload.filename or '').suffix.lower() not in {'.jpg','.jpeg','.png'}: abort(400,'照片仅支持JPG或PNG。')
+    prepared=prepare_upload(upload,'result');target=None
+    try:
+        with transaction(('meetings',meeting_id)) as db:
+            manager(meeting_id)
+            if get_meeting(meeting_id)['status']!='ended': abort(409,'照片须在会后归档前整理。')
+            target=Path(current_app.config['UPLOAD_FOLDER'])/prepared['stored']
+            with target.open('xb') as stream: stream.write(prepared['content'])
+            db.execute('INSERT INTO meeting_assets (meeting_id,stored_name,original_name,size_bytes,operator_id,created_at) VALUES (%s,%s,%s,%s,%s,%s)',(meeting_id,prepared['stored'],prepared['original'],len(prepared['content']),g.user['id'],now()))
+    except BaseException:
+        if target: target.unlink(missing_ok=True)
+        raise
+    flash('组会照片已保存。','success')
+    return redirect(f'/meetings/{meeting_id}/affairs')
+
+
+@bp.get('/meeting-assets/<int:asset_id>/download')
+@login_required
+def download(asset_id):
+    row=get_db().execute('SELECT * FROM meeting_assets WHERE id=%s',(asset_id,)).fetchone()
+    if not row: abort(404,'照片不存在。')
+    if not can_manage_meeting(g.user['id'],row['meeting_id']): invited(row['meeting_id'],g.user['id'])
+    response=send_from_directory(current_app.config['UPLOAD_FOLDER'],row['stored_name'],as_attachment=True,download_name=row['original_name'])
+    response.headers['Cache-Control']='private, no-store';response.headers['X-Content-Type-Options']='nosniff'
+    return response

@@ -1,0 +1,10 @@
+test_attendance_archive_corrections_photos_and_handover (tests.test_complete_release.CompleteReleaseTests.test_attendance_archive_corrections_photos_and_handover) ... ok
+test_collection_unknown_conflict_and_recomputed_publication (tests.test_complete_release.CompleteReleaseTests.test_collection_unknown_conflict_and_recomputed_publication) ... ok
+test_literature_atomic_validation_visibility_lock_and_history (tests.test_complete_release.CompleteReleaseTests.test_literature_atomic_validation_visibility_lock_and_history) ... ok
+test_reschedule_preserves_old_leave_and_current_revision (tests.test_complete_release.CompleteReleaseTests.test_reschedule_preserves_old_leave_and_current_revision) ... ok
+test_round_reset_deadline_nonmember_and_old_answer_rejection (tests.test_complete_release.CompleteReleaseTests.test_round_reset_deadline_nonmember_and_old_answer_rejection) ... ok
+
+----------------------------------------------------------------------
+Ran 5 tests in 24.188s
+
+OK

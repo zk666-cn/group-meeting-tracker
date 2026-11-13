@@ -3,6 +3,7 @@ import { usePage, state, stamp } from '../api'
 import TaskBadges from '../components/TaskBadges.vue'
 import PageState from '../components/PageState.vue'
 import BusinessForm from '../components/BusinessForm.vue'
+import LiteratureList from '../components/LiteratureList.vue'
 const { data, loading, error } = usePage()
 const sections = [['abstract','摘要'],['progress','本次进展'],['problems','遇到的问题'],['next_plan','下一步计划']]
 </script>
@@ -10,6 +11,7 @@ const sections = [['abstract','摘要'],['progress','本次进展'],['problems',
   <PageState :loading="loading" :error="error" />
   <template v-if="data"><div class="page-heading"><div><h1>{{ data.report.title }}</h1><p class="muted">{{ data.report.author_name }} · {{ stamp(data.report.updated_at) }} · {{ data.report.shared ? '组内共享' : '仅本人和老师可见' }}</p></div><router-link v-if="state.user.role === 'student' && data.report.author_id === state.user.id && data.report.meeting_status === 'published'" class="button secondary" :to="`/meetings/${data.report.meeting_id}/report`">修改汇报</router-link></div>
     <div class="dashboard-grid"><section class="card prose"><template v-for="[key,label] in sections" :key="key"><h2>{{ label }}</h2><p class="preserve">{{ data.report[key] || '暂未填写' }}</p></template>
+      <h2>关联文献与阅读记录</h2><LiteratureList :rows="data.literature"/>
       <h2>PPT 附件</h2><a v-if="data.attachment" class="file-link" :href="`/attachments/${data.attachment.id}/download`"><span class="file-icon">PPT</span><span>{{ data.attachment.original_name }}<small>{{ (data.attachment.size_bytes/1024).toFixed(1) }} KB · 下载附件</small></span><span>↓</span></a><p v-else class="muted">未上传 PPT。</p>
     </section><section class="card"><h2>老师点评与跟进</h2>
       <article v-for="c in data.comments" :key="c.id" class="comment"><div class="row"><strong>{{ c.teacher_name }}</strong><span v-if="c.after_archive" class="badge">归档后补充</span></div><p class="preserve">{{ c.body }}</p><small class="muted">{{ stamp(c.created_at) }}</small>

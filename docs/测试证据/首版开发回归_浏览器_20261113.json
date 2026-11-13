@@ -1,0 +1,25 @@
+{
+  "passed": true,
+  "checks": [
+    "clean-login",
+    "university-assets-and-narrow-header",
+    "separate-navigation-and-route-refresh",
+    "invalid-upload-keeps-text-checkbox-file",
+    "csrf-error-keeps-fields-and-refreshes-token",
+    "network-failure-keeps-fields",
+    "retry-saves-and-keeps-success-message",
+    "teacher-no-report-entry-and-direct-access-denied",
+    "meeting-validation-keeps-fields",
+    "result-error-preserves-text-and-submit-button-action",
+    "vue-full-meeting-report-comment-return-resubmit-approve-history-workflow",
+    "teacher-import-preview-generated-password-student-login-and-graduation",
+    "mentor-invitation-registration-student-self-registration-removed",
+    "teacher-authorizes-student-organizer-and-single-meeting-entry",
+    "external-expert-roster-and-attributed-recording",
+    "peer-suggestion-without-task-or-teacher-rights",
+    "availability-collection-real-candidate-publication-reschedule-old-leave-history",
+    "report-literature-reading-history-and-ended-lock",
+    "minutes-photo-attendance-and-checked-archive-through-ui",
+    "archived-arrival-correction-and-separate-prior-leave-evidence"
+  ]
+}

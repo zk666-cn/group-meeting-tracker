@@ -8,7 +8,7 @@ from tests.test_workflow import MySQLWorkflowFixture
 class InitialSetupTests(MySQLWorkflowFixture):
     def empty_installation(self):
         # Only this fixture's own random test database is cleared.
-        for table in ['report_feedback','meeting_guests','attachments','task_updates','tasks','comments','reports','invitations','meetings','registration_settings','users']:
+        for table in ['meeting_assets','meeting_notes','archive_records','attendance_corrections','attendance','leaves','meeting_audit','availability_answers','availability_rounds','report_literature','report_feedback','meeting_guests','attachments','task_updates','tasks','comments','reports','invitations','meetings','registration_settings','users']:
             get_db().execute(f'DELETE FROM {table}')
 
     def test_empty_installation_can_initialize_without_invitation(self):

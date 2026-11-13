@@ -11,6 +11,8 @@ import Task from './views/Task.vue'
 import History from './views/History.vue'
 import Students from './views/Students.vue'
 import TeacherInvitation from './views/TeacherInvitation.vue'
+import Schedule from './views/Schedule.vue'
+import Affairs from './views/Affairs.vue'
 import { session, state } from './api'
 import '../../groupmeet/static/style.css'
 import './style.css'
@@ -21,6 +23,9 @@ const router = createRouter({ history: createWebHistory(), routes: [
   { path: '/', component: Dashboard },
   { path: '/meetings', component: Dashboard, props: { section: 'meetings' } },
   { path: '/tasks', component: Dashboard, props: { section: 'tasks' } }, { path: '/meetings/new', component: MeetingForm },
+  { path: '/meetings/collect', component: Schedule },
+  { path: '/meetings/:id(\\d+)/schedule', component: Schedule },
+  { path: '/meetings/:id(\\d+)/affairs', component: Affairs },
   { path: '/meetings/:id(\\d+)', component: Meeting },
   { path: '/meetings/:id(\\d+)/report', component: ReportForm },
   { path: '/reports/:id(\\d+)', component: Report }, { path: '/tasks/:id(\\d+)', component: Task },

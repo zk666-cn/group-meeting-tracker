@@ -6,6 +6,7 @@ export default defineConfig(({ command }) => ({
   server: { fs: { allow: ['..'] }, proxy: {
     '/api': 'http://127.0.0.1:5000',
     '/attachments': 'http://127.0.0.1:5000',
+    '/meeting-assets': 'http://127.0.0.1:5000',
     '/static/images': 'http://127.0.0.1:5000',
     '/backend': { target: 'http://127.0.0.1:5000', rewrite: path => path.replace(/^\/backend/, '') }
   } }

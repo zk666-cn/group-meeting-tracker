@@ -139,4 +139,7 @@ def history():
         JOIN comments c ON c.id=t.comment_id JOIN reports r ON r.id=c.report_id
         JOIN meetings m ON m.id=r.meeting_id WHERE t.owner_id=%s ORDER BY t.due_date,t.id''',
         (selected,)).fetchall()
-    return page('history.html', students=students, selected=selected, reports=reports, tasks=tasks)
+    literature = db.execute('''SELECT l.*,r.title report_title,r.meeting_id,m.title meeting_title,m.start_at
+        FROM report_literature l JOIN reports r ON r.id=l.report_id JOIN meetings m ON m.id=r.meeting_id
+        WHERE r.author_id=%s ORDER BY m.start_at DESC,l.id''', (selected,)).fetchall()
+    return page('history.html', students=students, selected=selected, reports=reports, tasks=tasks, literature=literature)

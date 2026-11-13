@@ -3,3 +3,5 @@ fieldset:disabled button { cursor: wait; opacity: .7; }
 .sidebar a.router-link-active:not(.active) { font-weight: inherit; }
 .auth-page #app { min-height: 100vh; }
 .form-feedback a { text-decoration: underline; }
+
+.slot-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(155px,1fr)); gap:8px; margin:12px 0; }

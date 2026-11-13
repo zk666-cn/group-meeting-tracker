@@ -36,7 +36,7 @@ class MySQLSpecificTests(MySQLWorkflowFixture):
         self.assertEqual(identity['db'], self.database_name)
         engines = get_db().execute('''SELECT ENGINE FROM information_schema.TABLES
             WHERE TABLE_SCHEMA=%s''', (self.database_name,)).fetchall()
-        self.assertEqual(len(engines), 11)
+        self.assertEqual(len(engines), 21)
         self.assertTrue(all(row['ENGINE'] == 'InnoDB' for row in engines))
         with self.assertRaises(pymysql.IntegrityError):
             get_db().execute('INSERT INTO invitations VALUES (999999,3,0,0,0)')
