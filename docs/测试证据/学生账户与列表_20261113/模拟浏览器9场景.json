@@ -1,0 +1,14 @@
+{
+  "passed": true,
+  "checks": [
+    "registration-message-inside-card-auto-dismisses-and-no-simulation-banner",
+    "empty-first-teacher-import-student-number-and-123456-login",
+    "same-browser-three-tabs-independent-role-sessions-and-teacher-entry",
+    "student-sort-modal-cancel-validation-preserved-save-and-chinese-grade",
+    "student-self-password-change-new-password-login-and-no-recovery-page",
+    "teacher-reset-revokes-student-session-and-restores-default-password",
+    "teacher-publishes-real-meeting-visible-to-student",
+    "student-logout-does-not-log-out-other-two-tabs",
+    "reset-all-role-logins-expire-and-return-to-empty-first-registration"
+  ]
+}

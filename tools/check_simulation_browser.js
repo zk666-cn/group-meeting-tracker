@@ -25,7 +25,7 @@ async function main(){
     const evaluate=async expression=>{const r=await send('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true});if(r.exceptionDetails)throw Error(JSON.stringify(r.exceptionDetails));return r.result.value};
     const wait=async expression=>{for(let n=0;n<100;n++){try{if(await evaluate(expression))return}catch{}await delay(100)}throw Error('Timed out: '+expression+' | '+await evaluate('document.body.innerText.slice(-600)'))};
     const go=async route=>{await send('Page.navigate',{url:`http://127.0.0.1:${port+basePort-5010}${route}`});await wait(`location.pathname===${JSON.stringify(route)} && document.readyState==='complete'`);if(port!==5010)await wait("document.querySelector('h1,h2') && !document.querySelector('.loading')")};
-    const fill=async fields=>evaluate(`Object.entries(${JSON.stringify(fields)}).forEach(([name,value])=>{const e=document.querySelector('[name='+name+']');if(e.type==='checkbox')e.checked=value;else e.value=value;e.dispatchEvent(new Event('input',{bubbles:true}))})`);
+    const fill=async fields=>evaluate(`Object.entries(${JSON.stringify(fields)}).forEach(([name,value])=>{const e=document.querySelector('[name='+name+']');if(e.type==='checkbox')e.checked=value;else e.value=value;e.dispatchEvent(new Event(e.tagName==='SELECT'?'change':'input',{bubbles:true}))})`);
     const login=async(user,password)=>{await go('/login');await fill({username:user,password});await evaluate("document.querySelector('form[data-native]').requestSubmit()");await wait("document.querySelector('.account') && document.querySelector('h1')?.textContent==='工作概览'")};
     const screenshot=async name=>{await send('Page.bringToFront');const r=await send('Page.captureScreenshot',{format:'png'});await fs.writeFile(path.join(folder,name+'.png'),Buffer.from(r.data,'base64'))};
     await send('Page.enable');const p={ws,send,evaluate,wait,go,fill,login,screenshot};pages.push(p);return p;
@@ -36,7 +36,12 @@ async function main(){
     const teacher=await page(5011),organizer=await page(5012),student=await page(5013);
     await teacher.go('/register');await teacher.wait("document.querySelector('[name=group_name]')");
     await teacher.fill({group_name:'浏览器从零课题组',username:'first_teacher',name:'首位导师',password:'Demo12345!',confirm_password:'Demo12345!'});
-    await teacher.evaluate("document.querySelector('form[data-native]').requestSubmit()");await teacher.wait("location.pathname==='/login' && document.querySelector('.login-card .flash-message')");
+    await teacher.evaluate("document.querySelector('form[data-native]').requestSubmit()");
+    await teacher.wait("location.pathname==='/login' || document.querySelector('.form-feedback')");
+    if(await teacher.evaluate("location.pathname==='/register' && document.querySelector('.form-feedback')?.textContent.includes('页面校验已更新')")){
+      await teacher.evaluate("document.querySelector('form[data-native]').requestSubmit()");
+    }
+    await teacher.wait("location.pathname==='/login' && document.querySelector('.login-card .flash-message')");
     assert.equal(await teacher.evaluate("!document.querySelector('.simulation-notice') && !document.querySelector('main > .notice')"),true);
     await teacher.wait("!document.querySelector('.flash-message')");
     checks.push('registration-message-inside-card-auto-dismisses-and-no-simulation-banner');
@@ -60,6 +65,44 @@ async function main(){
     assert.equal(await organizer.evaluate("!!document.querySelector('a[href=\"/meetings/new\"]')"),true);
     assert.equal(await student.evaluate("!document.querySelector('a[href=\"/meetings/new\"]')"),true);
     checks.push('same-browser-three-tabs-independent-role-sessions-and-teacher-entry');
+    await teacher.go('/students');
+    assert.equal(await teacher.evaluate("document.querySelectorAll('table.student-list input:not([type=hidden]),table.student-list select').length"),0);
+    await teacher.evaluate("{const el=document.querySelector('[aria-label=学生排序方向]');el.value='desc';el.dispatchEvent(new Event('change',{bubbles:true}))}");
+    await teacher.wait("document.querySelector('table.student-list tbody tr').textContent.includes('20260002')");
+    await teacher.evaluate("{const el=document.querySelector('[aria-label=学生排序方向]');el.value='asc';el.dispatchEvent(new Event('change',{bubbles:true}))}");
+    await teacher.wait("document.querySelector('table.student-list tbody tr').textContent.includes('20260001')");
+    const originalProfile=await teacher.evaluate("fetch('/api/students').then(r=>r.json()).then(b=>b.data.students.find(s=>s.student_no==='20260002'))");
+    assert(originalProfile.grade.includes('一年级'));
+    const openEdit=()=>teacher.evaluate("[...document.querySelectorAll('table.student-list tbody tr')].find(r=>r.textContent.includes('20260002')).querySelector('td:nth-child(5) button').click()");
+    await openEdit();await teacher.wait("document.querySelector('dialog[open]')");
+    await teacher.fill({entry_year:'2025',study_level:'博士'});
+    await teacher.evaluate("[...document.querySelectorAll('dialog button')].find(b=>b.textContent==='取消').click()");
+    assert.equal(await teacher.evaluate("fetch('/api/students').then(r=>r.json()).then(b=>b.data.students.find(s=>s.student_no==='20260002').study_level)"),originalProfile.study_level);
+    await openEdit();await teacher.fill({entry_year:'2099',study_level:'博士'});
+    await teacher.evaluate("document.querySelector('dialog form').requestSubmit()");
+    await teacher.wait("document.querySelector('dialog[open] .notice.error')");
+    assert.equal(await teacher.evaluate("document.querySelector('dialog [name=entry_year]').value"),'2099');
+    await teacher.fill({entry_year:'2025',study_level:'博士'});await teacher.evaluate("document.querySelector('dialog form').requestSubmit()");
+    await teacher.wait("!document.querySelector('dialog[open]') && document.querySelector('table.student-list')?.textContent.includes('博士二年级')");
+    checks.push('student-sort-modal-cancel-validation-preserved-save-and-chinese-grade');
+    await teacher.screenshot('student-list-sorted');
+    await openEdit();await teacher.screenshot('student-edit-dialog');await teacher.evaluate("document.querySelector('[aria-label=关闭编辑]').click()");
+    await student.go('/account/password');
+    await student.fill({current_password:'wrong',new_password:'StudentNew123!',confirm_password:'StudentNew123!'});
+    await student.evaluate("document.querySelector('main form').requestSubmit()");await student.wait("document.body.textContent.includes('当前密码不正确')");
+    await student.fill({current_password:'123456',new_password:'StudentNew123!',confirm_password:'StudentNew123!'});
+    await student.evaluate("document.querySelector('main form').requestSubmit()");
+    await student.wait("document.body.textContent.includes('密码已修改') && document.querySelector('[name=current_password]')?.value===''");
+    await student.evaluate("document.querySelector('.account form').requestSubmit()");await student.wait("location.pathname==='/login'");
+    assert.equal(await student.evaluate("!document.querySelector('a[href=\"/forgot-password\"]') && document.body.textContent.includes('忘记密码请联系导师重置')"),true);
+    await student.login('20260002','StudentNew123!');
+    checks.push('student-self-password-change-new-password-login-and-no-recovery-page');
+    await teacher.evaluate("window.confirm=()=>true;[...document.querySelectorAll('table.student-list tbody tr')].find(r=>r.textContent.includes('20260002')).querySelector('td:last-child button').click()");
+    await teacher.wait("document.body.textContent.includes('密码已重置')");
+    assert.equal(await student.evaluate("fetch('/api/session').then(r=>r.json()).then(b=>b.user)"),null);
+    await student.login('20260002','123456');
+    checks.push('teacher-reset-revokes-student-session-and-restores-default-password');
+
     await teacher.go('/meetings/new');await teacher.fill({title:'导师实际发布组会',location:'302',start_at:'2026-11-20T14:00',end_at:'2026-11-20T15:00',confirmed:true});
     await teacher.evaluate("document.querySelector('form.card').requestSubmit()");await teacher.wait("document.querySelector('.meeting-meta') && document.body.textContent.includes('导师实际发布组会')");
     await student.go('/meetings');assert.equal(await student.evaluate("document.body.textContent.includes('导师实际发布组会')"),true);

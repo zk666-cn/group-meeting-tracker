@@ -1,5 +1,5 @@
 <script setup>
-import { ref } from 'vue'
+import { ref, computed } from 'vue'
 import { usePage, request, state } from '../api'
 import PageState from '../components/PageState.vue'
 import BusinessForm from '../components/BusinessForm.vue'
@@ -24,7 +24,28 @@ async function upload(commit) {
 async function reset(student) {
   if(state.pending || !confirm('确认重置 '+student.name+' 的登录密码？'))return
   busy.value=true;state.pending++
-  try{const body=new FormData();body.set('csrf_token',state.csrf);body.set('action','reset');const result=await request(`/students/${student.id}/manage`,{method:'POST',body});credentials.value=result.credentials;message.value='密码已重置，请下载或复制后发给对应学生。'}catch(e){message.value=e.message}finally{busy.value=false;state.pending--}
+  try{const body=new FormData();body.set('csrf_token',state.csrf);body.set('action','reset');const result=await request(`/students/${student.id}/manage`,{method:'POST',body});credentials.value=result.credentials;message.value='密码已重置，请下载或复制后发给对应学生。';state.revision++}catch(e){message.value=e.message}finally{busy.value=false;state.pending--}
+}
+
+const sortBy=ref('student_no'), sortOrder=ref('asc')
+const sortedStudents=computed(()=>[...(data.value?.students||[])].sort((a,b)=>{
+  const field=sortBy.value
+  const av=field==='student_no'?(a.student_no||a.username):(a[field]??'')
+  const bv=field==='student_no'?(b.student_no||b.username):(b[field]??'')
+  const diff=field==='entry_year'?Number(av)-Number(bv):String(av).localeCompare(String(bv),'zh-CN',{numeric:true})
+  return (diff||a.id-b.id)*(sortOrder.value==='asc'?1:-1)
+}))
+const editDialog=ref(null), editing=ref(null), editError=ref('')
+function edit(student){editing.value={...student,study_level:student.study_level||'硕士'};editError.value='';editDialog.value.showModal()}
+async function saveProfile(){
+  if(busy.value||state.pending)return
+  busy.value=true;state.pending++;editError.value=''
+  try{
+    const body=new FormData();body.set('csrf_token',state.csrf);body.set('action','profile');body.set('entry_year',editing.value.entry_year??'');body.set('study_level',editing.value.study_level||'硕士')
+    const result=await request(`/students/${editing.value.id}/manage`,{method:'POST',body,headers:{'X-Form-Submit':'fetch'}})
+    if(!result.redirect)throw Error('保存失败，请检查信息。')
+    editDialog.value.close();editing.value=null;state.revision++
+  }catch(e){editError.value=e.message}finally{busy.value=false;state.pending--}
 }
 </script>
 <template><PageState :loading="loading" :error="error" /><template v-if="data">
@@ -34,5 +55,23 @@ async function reset(student) {
     <p v-if="message" class="notice spaced" role="status">{{ message }}</p>
     <div v-if="credentials.length" class="spaced"><h2>新账号与初始密码</h2><p class="hint">请下载后分别发给学生，离开页面后不再显示明文密码。系统只保存密码哈希，可再次重置密码。</p><button class="button secondary spaced" @click="csv([['姓名','账号','初始密码'],...credentials.map(c=>[c.name,c.username,c.password])])">下载账号密码</button><div class="table-wrap"><table><thead><tr><th>姓名</th><th>账号</th><th>初始密码</th></tr></thead><tbody><tr v-for="c in credentials" :key="c.username"><td>{{ c.name }}</td><td>{{ c.username }}</td><td>{{ c.password }}</td></tr></tbody></table></div></div>
   </section>
-  <section class="card spaced"><h2>学生名单</h2><div class="table-wrap"><table><thead><tr><th>姓名</th><th>学号／账号</th><th>当前年级</th><th>状态</th><th>学籍信息</th><th>账号操作</th></tr></thead><tbody><tr v-for="s in data.students" :key="s.id"><td>{{ s.name }}</td><td>{{ s.student_no || s.username }}</td><td>{{ s.grade }}<span v-if="s.is_organizer" class="badge">学生组织者</span></td><td>{{ {active:'在组',graduated:'已毕业',withdrawn:'已退学'}[s.account_status] }}</td><td><BusinessForm :action="`/students/${s.id}/manage`" class="form-stack"><label>入学年份<input name="entry_year" type="number" min="1970" :value="s.entry_year" required></label><label>培养层次<select name="study_level" :value="s.study_level || '硕士'"><option>本科生</option><option>硕士</option><option>博士</option></select></label><button name="action" value="profile" class="button secondary small">保存</button></BusinessForm></td><td><template v-if="s.account_status==='active'"><button class="button secondary small" :disabled="busy" @click="reset(s)">重置密码</button><BusinessForm :action="`/students/${s.id}/manage`" class="spaced" :confirm="s.is_organizer ? '确认取消组织权限？该学生将不能继续管理自己负责的组会，导师仍可接管。' : '确认授权该学生组织组会？只允许其管理自己负责的组会，不增加私有材料访问权限。'"><button name="action" :value="s.is_organizer ? 'revoke_organizer' : 'grant_organizer'" class="button secondary small">{{ s.is_organizer ? '取消组织权限' : '设为组织者' }}</button></BusinessForm><BusinessForm :action="`/students/${s.id}/manage`" class="spaced" confirm="确认将该学生移出在组名单并停用账号？历史汇报和事项会保留。"><button name="action" value="graduated" class="button secondary small">毕业移出</button><button name="action" value="withdrawn" class="button secondary small">退学移出</button></BusinessForm></template></td></tr></tbody></table></div></section>
-</template></template>
+  <section class="card spaced"><div class="section-heading student-list-heading"><h2>学生名单</h2><div class="student-sort"><label>排序<select v-model="sortBy" aria-label="学生排序字段"><option value="student_no">学号</option><option value="name">姓名</option><option value="entry_year">入学年份</option><option value="study_level">培养层次</option><option value="account_status">在组状态</option></select></label><select v-model="sortOrder" aria-label="学生排序方向"><option value="asc">升序</option><option value="desc">降序</option></select></div></div><div class="table-wrap"><table class="student-list"><thead><tr><th>姓名</th><th>学号／账号</th><th>当前年级</th><th>状态</th><th>学籍信息</th><th>账号操作</th></tr></thead><tbody><tr v-for="s in sortedStudents" :key="s.id"><td>{{ s.name }}</td><td>{{ s.student_no || s.username }}</td><td>{{ s.grade }}<span v-if="s.is_organizer" class="badge">学生组织者</span></td><td>{{ {active:'在组',graduated:'已毕业',withdrawn:'已退学'}[s.account_status] }}</td><td><button type="button" class="button secondary small" :disabled="busy" @click="edit(s)">编辑信息</button></td><td><template v-if="s.account_status==='active'"><button class="button secondary small" :disabled="busy" @click="reset(s)">重置密码</button><BusinessForm :action="`/students/${s.id}/manage`" class="spaced" :confirm="s.is_organizer ? '确认取消组织权限？该学生将不能继续管理自己负责的组会，导师仍可接管。' : '确认授权该学生组织组会？只允许其管理自己负责的组会，不增加私有材料访问权限。'"><button name="action" :value="s.is_organizer ? 'revoke_organizer' : 'grant_organizer'" class="button secondary small">{{ s.is_organizer ? '取消组织权限' : '设为组织者' }}</button></BusinessForm><BusinessForm :action="`/students/${s.id}/manage`" class="spaced" confirm="确认将该学生移出在组名单并停用账号？历史汇报和事项会保留。"><button name="action" value="graduated" class="button secondary small">毕业移出</button><button name="action" value="withdrawn" class="button secondary small">退学移出</button></BusinessForm></template></td></tr></tbody></table></div></section>
+</template>
+<dialog ref="editDialog" class="student-edit-dialog" @cancel="busy && $event.preventDefault()"><form v-if="editing" class="form-stack" @submit.prevent="saveProfile">
+  <div class="section-heading"><h2>修改学籍信息</h2><button type="button" class="dialog-close" aria-label="关闭编辑" :disabled="busy" @click="editDialog.close()">×</button></div>
+  <p>{{editing.name}} · {{editing.student_no||editing.username}}</p><p v-if="editError" class="notice error" role="alert">{{editError}}</p>
+  <label>入学年份<input name="entry_year" type="number" min="1970" required v-model="editing.entry_year" :disabled="busy"></label>
+  <label>培养层次<select name="study_level" v-model="editing.study_level" :disabled="busy"><option>本科生</option><option>硕士</option><option>博士</option></select></label>
+  <div class="form-actions"><button type="button" class="button secondary" :disabled="busy" @click="editDialog.close()">取消</button><button class="button" :disabled="busy">保存修改</button></div>
+</form></dialog>
+</template>
+<style scoped>
+.student-sort {display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.student-sort label {display:flex;align-items:center;gap:8px;white-space:nowrap}
+.student-sort select {width:auto;min-width:80px}
+.student-list-heading {flex-wrap:wrap;gap:12px}
+.student-edit-dialog {width:440px;max-width:calc(100% - 28px);max-height:calc(100vh - 32px);overflow:auto;border:1px solid var(--line);border-radius:4px;padding:24px;color:var(--ink);background:white}
+.student-edit-dialog::backdrop {background:rgb(0 0 0 / .35)}
+.student-edit-dialog h2 {margin:0}
+.dialog-close {border:0;background:white;font-size:24px;cursor:pointer;color:var(--muted)}
+</style>

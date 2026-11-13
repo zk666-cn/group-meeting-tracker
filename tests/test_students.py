@@ -44,10 +44,10 @@ class StudentAccountTests(MySQLWorkflowFixture):
         self.assertEqual(self.post('/students/3/manage',action='profile',entry_year='2025',study_level='硕士').status_code,302)
         with patch('groupmeet.students.today',return_value='2026-08-31'):
             rows=self.client.get('/api/students').get_json()['data']['students']
-            self.assertEqual(next(s for s in rows if s['id']==3)['grade'],'硕士1年级')
+            self.assertEqual(next(s for s in rows if s['id']==3)['grade'],'硕士一年级')
         with patch('groupmeet.students.today',return_value='2026-09-01'):
             rows=self.client.get('/api/students').get_json()['data']['students']
-            self.assertEqual(next(s for s in rows if s['id']==3)['grade'],'硕士2年级')
+            self.assertEqual(next(s for s in rows if s['id']==3)['grade'],'硕士二年级')
         other=self.app.test_client();other.get('/api/session')
         with other.session_transaction() as session: token=session['csrf_token']
         other.post('/login',data=dict(username='student',password='Demo12345!',csrf_token=token))

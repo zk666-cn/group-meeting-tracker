@@ -26,6 +26,14 @@ def academic_year():
     return int(date[:4]) - int(date[5:7] < '09')
 
 
+def year_name(number):
+    digits = '零一二三四五六七八九'
+    if number < 10:
+        return digits[number]
+    tens, ones = divmod(number, 10)
+    return (digits[tens] if tens > 1 else '') + '十' + (digits[ones] if ones else '')
+
+
 def validate_year_level(year, level):
     try:
         year = int(year)
@@ -79,7 +87,8 @@ def index():
     teacher()
     rows = get_db().execute("SELECT id,username,name,student_no,entry_year,study_level,account_status,is_organizer FROM users WHERE role='student' ORDER BY account_status,entry_year DESC,id").fetchall()
     for row in rows:
-        row['grade'] = (f"{row['study_level']}{academic_year() - row['entry_year'] + 1}年级"
+        level = '本科' if row['study_level'] == '本科生' else row['study_level']
+        row['grade'] = (f"{level}{year_name(academic_year() - row['entry_year'] + 1)}年级"
                         if row['entry_year'] and row['study_level'] and row['entry_year'] <= academic_year() else '待完善')
     return page('students.html', students=rows)
 
@@ -138,7 +147,7 @@ def manage(student_id):
             db.execute('UPDATE users SET account_status=%s,is_organizer=0 WHERE id=%s', (action, student_id))
         elif action == 'reset' and row['account_status'] == 'active':
             password = INITIAL_PASSWORD
-            db.execute('UPDATE users SET password_hash=%s WHERE id=%s', (generate_password_hash(password), student_id))
+            db.execute('UPDATE users SET password_hash=%s,auth_version=auth_version+1 WHERE id=%s', (generate_password_hash(password), student_id))
             response = jsonify(credentials=[dict(name=row['name'], username=row['username'], password=password)], skipped=[])
             response.headers['Cache-Control'] = 'no-store'
             return response

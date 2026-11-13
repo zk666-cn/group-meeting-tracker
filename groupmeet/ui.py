@@ -47,6 +47,7 @@ def page(template, **context):
 def install(app):
     aliases = {
         '/api/meetings/collect': 'planning.create',
+        '/api/account/password': 'account.password',
         '/api/meetings/<int:meeting_id>/schedule': 'planning.detail',
         '/api/meetings/<int:meeting_id>/affairs': 'affairs.detail',
         '/api/dashboard': 'meetings.dashboard', '/api/meetings': 'meetings.dashboard', '/api/tasks': 'meetings.dashboard', '/api/meetings/new': 'meetings.create',

@@ -30,6 +30,8 @@ class SimulationWorkspace:
         manifest = self.directory / 'current.json'
         if manifest.exists():
             self.install(json.loads(manifest.read_text(encoding='utf-8')))
+            with self.apps[self.channels[0][0]].app_context():
+                init_db()
         else:
             self.reset('empty')
 

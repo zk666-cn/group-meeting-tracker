@@ -80,6 +80,7 @@ def login():
         if user and user['account_status'] == 'active' and check_password_hash(user['password_hash'], request.form.get('password', '')):
             session.clear()
             session['user_id'] = user['id']
+            session['auth_version'] = user['auth_version']
             session.permanent = request.form.get('remember') == 'yes'
             return redirect(url_for('meetings.dashboard'))
         flash('账号或密码不正确，请重新输入。', 'error')

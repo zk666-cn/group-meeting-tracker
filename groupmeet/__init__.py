@@ -53,6 +53,9 @@ def create_app(config=None):
         if session.get('user_id'):
             g.user = get_db().execute("SELECT * FROM users WHERE id=%s AND account_status='active'",
                                       (session['user_id'],)).fetchone()
+            if g.user is None or session.get('auth_version', 0) != g.user['auth_version']:
+                session.clear()
+                g.user = None
         if request.method == 'POST':
             supplied = request.form.get('csrf_token', '')
             expected = session.get('csrf_token', '')
@@ -103,8 +106,8 @@ def create_app(config=None):
             return app.json.response(error=message, csrf_token=csrf()), error.code
         return render_template('error.html', code=error.code, message=message), error.code
 
-    from . import auth, meetings, reports, tasks, registration, students, discussion, affairs, planning
-    for module in (auth, meetings, reports, tasks, registration, students, discussion, affairs, planning):
+    from . import auth, meetings, reports, tasks, registration, students, discussion, affairs, planning, account
+    for module in (auth, meetings, reports, tasks, registration, students, discussion, affairs, planning, account):
         app.register_blueprint(module.bp)
 
     from .ui import install

@@ -131,6 +131,7 @@ def init_db():
         'student_no': 'VARCHAR(32) COLLATE utf8mb4_bin NULL UNIQUE',
         'entry_year': 'INT NULL', 'study_level': 'VARCHAR(12) NULL',
         'account_status': "VARCHAR(12) NOT NULL DEFAULT 'active'",
+        'auth_version': 'INT NOT NULL DEFAULT 0',
     }
     for name, definition in additions.items():
         if name not in columns:

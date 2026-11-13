@@ -24,7 +24,7 @@ const { data } = usePage()
       <label v-else class="checkbox-line"><input type="checkbox" name="remember" value="yes">记住登录（30天）</label>
       <button class="button full">{{ register ? (data?.needs_setup ? '创建课题组并注册导师' : '注 册') : '登 录' }}</button>
     </BusinessForm>
-    <p v-if="!register" class="muted auth-switch">学生请使用导师分配的账号和密码。</p>
+    <p v-if="!register" class="muted auth-switch">忘记密码请联系导师重置。</p>
     <p class="auth-switch">{{ register ? '已有账号？' : '本课题组导师？' }} <router-link :to="register ? '/login' : '/register'">{{ register ? '返回登录' : '导师注册' }}</router-link></p>
     <img class="university-motto" :src="'/static/images/gzu-motto.png'" alt="明德至善，博学笃行" width="260" height="34">
   </section></div>

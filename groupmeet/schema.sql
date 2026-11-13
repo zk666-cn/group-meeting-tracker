@@ -8,7 +8,8 @@ CREATE TABLE IF NOT EXISTS users (
     student_no VARCHAR(32) COLLATE utf8mb4_bin NULL UNIQUE,
     entry_year INT NULL,
     study_level VARCHAR(12) NULL,
-    account_status VARCHAR(12) NOT NULL DEFAULT 'active'
+    account_status VARCHAR(12) NOT NULL DEFAULT 'active',
+    auth_version INT NOT NULL DEFAULT 0
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS meetings (
