@@ -3,6 +3,7 @@ import { watchEffect } from 'vue'
 import { useRoute } from 'vue-router'
 import { state } from './api'
 import BusinessForm from './components/BusinessForm.vue'
+import FlashMessages from './components/FlashMessages.vue'
 const route = useRoute()
 watchEffect(() => { document.body.className = state.user ? 'app-page' : 'auth-page' })
 const active = path => path === '/meetings' ? route.path.startsWith('/meetings') || route.path.startsWith('/reports') : path === '/tasks' ? route.path.startsWith('/tasks') : route.path === path
@@ -17,5 +18,5 @@ const active = path => path === '/meetings' ? route.path.startsWith('/meetings')
 
     <router-link v-if="state.user.role === 'teacher'" to="/students" :class="{active:active('/students')}">学生管理</router-link>
   </nav></aside>
-  <main class="container"><div v-if="state.simulation" class="notice simulation-notice">模拟测试 · {{state.simulation.channel}} · 独立数据 <a class="text-link" :href="state.simulation.console_url" target="_blank" rel="noopener">测试控制台 / 从零重置</a></div><div v-for="([category,message],i) in state.messages" :key="i" class="notice" :class="category" role="status">{{ message }}</div><router-view :key="route.path" /></main>
+  <main class="container"><FlashMessages v-if="state.user"/><router-view :key="route.path" /></main>
 </template>

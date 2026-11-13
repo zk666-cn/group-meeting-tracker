@@ -18,7 +18,9 @@ CHANNELS = ((5011, '导师窗口'), (5012, '学生组织者窗口'), (5013, '学
 
 
 class SimulationWorkspace:
-    def __init__(self, directory, admin_config=None):
+    def __init__(self, directory, admin_config=None, port_base=5010):
+        self.port_base = port_base
+        self.channels = tuple((port_base + port - 5010, label) for port, label in CHANNELS)
         self.directory = Path(directory).resolve()
         self.directory.mkdir(parents=True, exist_ok=True)
         self.admin = dict(admin_config or read_config(admin=True))
@@ -38,12 +40,12 @@ class SimulationWorkspace:
         folder = self.directory / name
         folder.mkdir(exist_ok=True)
         apps = {}
-        for port, label in CHANNELS:
+        for port, label in self.channels:
             app = create_app({'MYSQL': dict(self.admin, database=name),
                 'SECRET_KEY': record['secret'] + ':' + str(port),
                 'SESSION_COOKIE_NAME': 'groupmeet_sim_' + str(port),
                 'UPLOAD_FOLDER': str(folder / 'attachments'),
-                'SIMULATION_INFO': {'channel': label, 'console_url': 'http://127.0.0.1:5010/'}})
+                'SIMULATION_INFO': {'channel': label, 'console_url': f'http://127.0.0.1:{self.port_base}/'}})
             apps[port] = app
         self.apps, self.record = apps, record
 
@@ -63,7 +65,7 @@ class SimulationWorkspace:
             previous_apps, previous_record = self.apps, getattr(self, 'record', None)
             try:
                 self.install(record)
-                with self.apps[5011].app_context():
+                with self.apps[self.channels[0][0]].app_context():
                     init_db()
                     if mode == 'demo':
                         seed_demo()
@@ -97,13 +99,13 @@ class SimulationWorkspace:
 
         @app.before_request
         def local_only():
-            if request.remote_addr not in {'127.0.0.1', '::1'} or request.host not in {'127.0.0.1:5010', 'localhost:5010'}:
+            if request.remote_addr not in {'127.0.0.1', '::1'} or request.host not in {f'127.0.0.1:{self.port_base}', f'localhost:{self.port_base}'}:
                 abort(403)
 
         @app.get('/')
         def index():
             return render_template('simulation.html', token=self.token,
-                                   record=self.record, channels=CHANNELS)
+                                   record=self.record, channels=self.channels)
 
         @app.post('/reset')
         def reset():

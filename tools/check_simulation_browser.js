@@ -5,6 +5,7 @@ const delay=ms=>new Promise(r=>setTimeout(r,ms));
 async function main(){
   const folder=path.resolve('artifacts/simulation-browser');
   const env=JSON.parse(await fs.readFile(path.join(folder,'environment.json'),'utf8'));
+  const basePort=Number(new URL(env.base_url).port);
   assert(path.resolve(env.directory).startsWith(folder+path.sep),'temporary workspace only');
   let occupied=false;try{await fetch('http://127.0.0.1:9231/json/version');occupied=true}catch{}
   assert(!occupied,'Do not use another browser debug endpoint');
@@ -23,7 +24,7 @@ async function main(){
     const send=(method,params={})=>new Promise((resolve,reject)=>{pending.set(++id,{resolve,reject});ws.send(JSON.stringify({id,method,params}))});
     const evaluate=async expression=>{const r=await send('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true});if(r.exceptionDetails)throw Error(JSON.stringify(r.exceptionDetails));return r.result.value};
     const wait=async expression=>{for(let n=0;n<100;n++){try{if(await evaluate(expression))return}catch{}await delay(100)}throw Error('Timed out: '+expression+' | '+await evaluate('document.body.innerText.slice(-600)'))};
-    const go=async route=>{await send('Page.navigate',{url:`http://127.0.0.1:${port}${route}`});await wait(`location.pathname===${JSON.stringify(route)} && document.readyState==='complete'`);if(port!==5010)await wait("document.querySelector('h1,h2') && !document.querySelector('.loading')")};
+    const go=async route=>{await send('Page.navigate',{url:`http://127.0.0.1:${port+basePort-5010}${route}`});await wait(`location.pathname===${JSON.stringify(route)} && document.readyState==='complete'`);if(port!==5010)await wait("document.querySelector('h1,h2') && !document.querySelector('.loading')")};
     const fill=async fields=>evaluate(`Object.entries(${JSON.stringify(fields)}).forEach(([name,value])=>{const e=document.querySelector('[name='+name+']');if(e.type==='checkbox')e.checked=value;else e.value=value;e.dispatchEvent(new Event('input',{bubbles:true}))})`);
     const login=async(user,password)=>{await go('/login');await fill({username:user,password});await evaluate("document.querySelector('form[data-native]').requestSubmit()");await wait("document.querySelector('.account') && document.querySelector('h1')?.textContent==='工作概览'")};
     const screenshot=async name=>{await send('Page.bringToFront');const r=await send('Page.captureScreenshot',{format:'png'});await fs.writeFile(path.join(folder,name+'.png'),Buffer.from(r.data,'base64'))};
@@ -35,7 +36,12 @@ async function main(){
     const teacher=await page(5011),organizer=await page(5012),student=await page(5013);
     await teacher.go('/register');await teacher.wait("document.querySelector('[name=group_name]')");
     await teacher.fill({group_name:'浏览器从零课题组',username:'first_teacher',name:'首位导师',password:'Demo12345!',confirm_password:'Demo12345!'});
-    await teacher.evaluate("document.querySelector('form[data-native]').requestSubmit()");await teacher.wait("location.pathname==='/login'");await teacher.login('first_teacher','Demo12345!');
+    await teacher.evaluate("document.querySelector('form[data-native]').requestSubmit()");await teacher.wait("location.pathname==='/login' && document.querySelector('.login-card .flash-message')");
+    assert.equal(await teacher.evaluate("!document.querySelector('.simulation-notice') && !document.querySelector('main > .notice')"),true);
+    await teacher.wait("!document.querySelector('.flash-message')");
+    checks.push('registration-message-inside-card-auto-dismisses-and-no-simulation-banner');
+    await teacher.login('first_teacher','Demo12345!');
+    assert.equal(await teacher.evaluate("!document.querySelector('.simulation-notice') && !document.body.textContent.includes('测试控制台 / 从零重置')"),true);
     await teacher.go('/students');
     const csv=path.join(folder,'student-import.csv');await fs.writeFile(csv,'\ufeff姓名,学号,入学年份,培养层次\r\n从零学生,20269999,2026,硕士\r\n');
     const doc=await teacher.send('DOM.getDocument');const input=await teacher.send('DOM.querySelector',{nodeId:doc.root.nodeId,selector:'input[type=file]'});await teacher.send('DOM.setFileInputFiles',{nodeId:input.nodeId,files:[csv]});
