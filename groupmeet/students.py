@@ -77,7 +77,7 @@ def find_existing(no):
 @login_required
 def index():
     teacher()
-    rows = get_db().execute("SELECT id,username,name,student_no,entry_year,study_level,account_status FROM users WHERE role='student' ORDER BY account_status,entry_year DESC,id").fetchall()
+    rows = get_db().execute("SELECT id,username,name,student_no,entry_year,study_level,account_status,is_organizer FROM users WHERE role='student' ORDER BY account_status,entry_year DESC,id").fetchall()
     for row in rows:
         row['grade'] = (f"{row['study_level']}{academic_year() - row['entry_year'] + 1}年级"
                         if row['entry_year'] and row['study_level'] and row['entry_year'] <= academic_year() else '待完善')
@@ -130,6 +130,10 @@ def manage(student_id):
             level = request.form.get('study_level', '')
             year = validate_year_level(request.form.get('entry_year'), level)
             db.execute('UPDATE users SET entry_year=%s,study_level=%s WHERE id=%s', (year, level, student_id))
+        elif action in {'grant_organizer', 'revoke_organizer'}:
+            if row['account_status'] != 'active':
+                abort(409, '只能为在组学生设置组织权限。')
+            db.execute('UPDATE users SET is_organizer=%s WHERE id=%s', (int(action == 'grant_organizer'), student_id))
         elif action in {'graduated', 'withdrawn'}:
             db.execute('UPDATE users SET account_status=%s,is_organizer=0 WHERE id=%s', (action, student_id))
         elif action == 'reset' and row['account_status'] == 'active':
@@ -140,5 +144,5 @@ def manage(student_id):
             return response
         else:
             abort(400, '不支持的学生管理操作。')
-    flash('学生信息已更新。' if action == 'profile' else '学生已移出在组名单，账号已停用，历史资料保留。', 'success')
+    flash('组织权限已更新。' if action in {'grant_organizer', 'revoke_organizer'} else '学生信息已更新。' if action == 'profile' else '学生已移出在组名单，账号已停用，历史资料保留。', 'success')
     return redirect('/students')

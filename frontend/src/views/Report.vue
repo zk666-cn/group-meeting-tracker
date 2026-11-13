@@ -20,5 +20,10 @@ const sections = [['abstract','摘要'],['progress','本次进展'],['problems',
         <details><summary>同时派发一项跟进事项</summary><div class="form-stack"><p class="muted">负责人：{{ data.report.author_name }}。不派发事项时，以下三项均留空。</p><label>事项名称<input name="task_title" maxlength="160"></label><label>完成要求<textarea name="requirement" maxlength="10000" rows="3"></textarea></label><label>截止日期<input type="date" name="due_date"></label></div></details><button class="button">保存点评与事项</button>
       </BusinessForm>
     </section></div>
+    <section class="card spaced"><h2>交流建议与专家意见</h2><p class="muted">建议供汇报人和导师参考，导师认可后可另行点评并派发事项；此处不直接创建或验收任务。</p>
+      <article v-for="f in data.feedback" :key="f.id" class="comment"><div class="row"><strong>{{ f.kind === 'expert' ? '专家意见 · '+f.expert_name : '交流建议 · '+f.author_name }}</strong><span class="badge">{{ f.kind === 'expert' ? f.author_name+'代录' : '组内学生' }}</span></div><small class="muted">{{ stamp(f.created_at) }}<template v-if="f.affiliation"> · {{ f.affiliation }}</template></small><p class="preserve">{{ f.body }}</p></article><p v-if="!data.feedback.length" class="empty">暂无可查看的交流建议。</p>
+      <BusinessForm v-if="data.can_suggest" :action="`/reports/${data.report.id}/feedback`" class="form-stack spaced"><input type="hidden" name="kind" value="peer"><label>给汇报人的建议<textarea name="body" rows="3" required maxlength="10000"></textarea></label><p class="muted">仅汇报人、导师和你本人可见；汇报取消共享后，你也将失去该汇报的访问资格。</p><button class="button secondary">提交交流建议</button></BusinessForm>
+      <BusinessForm v-if="data.can_record_expert && data.guests.length" :action="`/reports/${data.report.id}/feedback`" class="form-stack spaced"><h3>代录专家意见</h3><input type="hidden" name="kind" value="expert"><label>本场专家<select name="guest_id" required><option v-for="guest in data.guests" :key="guest.id" :value="guest.id">{{ guest.name }}{{ guest.affiliation ? ' · '+guest.affiliation : '' }}</option></select></label><label>专家意见<textarea name="body" rows="3" required maxlength="10000"></textarea></label><p class="muted">明确记录专家来源和当前代录人。仅汇报人、导师及代录人可见。</p><button class="button secondary">保存专家意见</button></BusinessForm>
+    </section>
   </template>
 </template>

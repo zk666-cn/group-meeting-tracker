@@ -57,6 +57,18 @@ def create():
             abort(400, '预计汇报人只能选择学生，老师无需提交学生汇报。')
         if request.form.get('confirmed') != 'yes':
             abort(400, '请先确认已与老师及必到人员协调好会议时间。')
+        guest_names = request.form.getlist('guest_name')
+        guest_affiliations = request.form.getlist('guest_affiliation')
+        if len(guest_names) != len(guest_affiliations) or len(guest_names) > 10:
+            abort(400, '校外专家最多10位，请完整填写姓名与单位信息。')
+        guests = []
+        for name, affiliation in zip(guest_names, guest_affiliations):
+            name, affiliation = name.strip(), affiliation.strip()
+            if not name and not affiliation:
+                continue
+            if not name or len(name) > 80 or len(affiliation) > 120 or not name.isprintable() or (affiliation and not affiliation.isprintable()):
+                abort(400, '请填写有效专家姓名，姓名最多80字、单位最多120字。')
+            guests.append((name, affiliation))
         with transaction() as db:
             meeting_id = db.execute('''INSERT INTO meetings
                 (title,location,organizer_id,status,start_at,end_at,created_at)
@@ -67,6 +79,9 @@ def create():
                 (meeting_id,user_id,required,reporter,ppt_required) VALUES (%s,%s,%s,%s,%s)''',
                 [(meeting_id, uid, int(uid in required), int(uid in reporters), int(uid in ppt))
                  for uid in sorted(invited)])
+            if guests:
+                db.executemany('INSERT INTO meeting_guests (meeting_id,name,affiliation) VALUES (%s,%s,%s)',
+                               [(meeting_id, name, affiliation) for name, affiliation in guests])
         flash('组会已发布，名单与材料要求已固定。', 'success')
         return redirect(url_for('meetings.detail', meeting_id=meeting_id))
     return page('meeting_form.html', users=users)
@@ -83,7 +98,8 @@ def detail(meeting_id):
         WHERE r.meeting_id=%s ORDER BY r.id''', (meeting_id,)).fetchall()
     own = next((r for r in reports if r['author_id'] == g.user['id']), None)
     return page('meeting.html', meeting=meeting, people=people, reports=reports,
-                           own=own, materials=get_material_status(meeting_id))
+                           own=own, materials=get_material_status(meeting_id),
+                           guests=db.execute('SELECT id,name,affiliation FROM meeting_guests WHERE meeting_id=%s ORDER BY id', (meeting_id,)).fetchall())
 
 
 @bp.post('/meetings/<int:meeting_id>/end')

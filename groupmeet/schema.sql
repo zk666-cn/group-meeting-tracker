@@ -117,3 +117,24 @@ CREATE TABLE IF NOT EXISTS registration_settings (
     updated_at DATETIME NULL,
     CONSTRAINT fk_registration_teacher FOREIGN KEY (updated_by) REFERENCES users(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS meeting_guests (
+    id INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    meeting_id INT NOT NULL,
+    name VARCHAR(80) NOT NULL,
+    affiliation VARCHAR(120) NOT NULL DEFAULT '',
+    CONSTRAINT fk_guest_meeting FOREIGN KEY (meeting_id) REFERENCES meetings(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS report_feedback (
+    id INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    report_id INT NOT NULL,
+    author_id INT NOT NULL,
+    kind ENUM('peer','expert') NOT NULL,
+    guest_id INT NULL,
+    body TEXT NOT NULL,
+    created_at DATETIME NOT NULL,
+    CONSTRAINT fk_feedback_report FOREIGN KEY (report_id) REFERENCES reports(id),
+    CONSTRAINT fk_feedback_author FOREIGN KEY (author_id) REFERENCES users(id),
+    CONSTRAINT fk_feedback_guest FOREIGN KEY (guest_id) REFERENCES meeting_guests(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

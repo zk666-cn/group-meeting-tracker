@@ -14,7 +14,7 @@ const active = path => path === '/meetings' ? route.path.startsWith('/meetings')
   </div></header>
   <aside v-if="state.user" class="sidebar"><nav aria-label="主导航">
     <router-link v-for="[path,label] in [['/','工作概览'],['/meetings','组会安排'],['/tasks','跟进事项'],['/history','历史回查']]" :key="path" :to="path" :class="{active:active(path)}">{{ label }}</router-link>
-    <router-link v-if="state.user.role === 'teacher' || state.user.is_organizer" to="/meetings/new" :class="{active:active('/meetings/new')}">登记组会</router-link>
+
     <router-link v-if="state.user.role === 'teacher'" to="/students" :class="{active:active('/students')}">学生管理</router-link>
   </nav></aside>
   <main class="container"><div v-for="([category,message],i) in state.messages" :key="i" class="notice" :class="category" role="status">{{ message }}</div><router-view :key="route.path" /></main>

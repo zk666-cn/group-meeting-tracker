@@ -14,7 +14,7 @@ if '--empty' in sys.argv:
     from groupmeet.db import get_db
     # The fixture owns this random test database; never touch the business DB.
     assert fixture.database_name.startswith('groupmeet_test_')
-    for table in ['attachments','task_updates','tasks','comments','reports','invitations','meetings','registration_settings','users']:
+    for table in ['report_feedback','meeting_guests','attachments','task_updates','tasks','comments','reports','invitations','meetings','registration_settings','users']:
         get_db().execute(f'DELETE FROM {table}')
 folder = ROOT / 'artifacts' / 'feedback-browser'
 folder.mkdir(parents=True, exist_ok=True)

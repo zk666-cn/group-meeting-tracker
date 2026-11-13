@@ -20,7 +20,6 @@
     <a class="{{ 'active' if request.endpoint in ['meetings.detail','reports.edit','reports.detail'] }}" href="{{ url_for('meetings.dashboard') }}#meetings">组会安排</a>
     <a class="{{ 'active' if request.endpoint == 'tasks.detail' }}" href="{{ url_for('meetings.dashboard') }}#followups">跟进事项</a>
     <a class="{{ 'active' if request.endpoint == 'meetings.history' }}" href="{{ url_for('meetings.history') }}" {% if request.endpoint == 'meetings.history' %}aria-current="page"{% endif %}>历史回查</a>
-    {% if g.user.role == 'teacher' or g.user.is_organizer %}<a class="{{ 'active' if request.endpoint == 'meetings.create' }}" href="{{ url_for('meetings.create') }}" {% if request.endpoint == 'meetings.create' %}aria-current="page"{% endif %}>登记组会</a>{% endif %}
   </nav>
 </aside>
 {% endif %}

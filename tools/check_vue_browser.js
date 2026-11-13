@@ -63,6 +63,7 @@ async function main() {
       await send('Page.navigate',{url:env.base_url+route});
       await wait(`location.pathname+location.search===${JSON.stringify(route)} && document.readyState==='complete' && document.documentElement.clientWidth>0`,route);
       await wait("document.querySelector('main .login-layout,main .page-heading, main .notice.error')",'Vue route content');
+      await evaluate('window.confirm=()=>true');
     };
     const screenshot = async name => {
       await send('Page.bringToFront');
@@ -199,11 +200,15 @@ async function main() {
       await login(name);
     };
     const fill = async values => {
+      await wait(JSON.stringify(Object.keys(values))+".every(name=>document.querySelector('[name=\"'+name+'\"]'))",'form fields ready');
       await evaluate(`Object.entries(${JSON.stringify(values)}).forEach(([name,value])=>{ const el=document.querySelector('[name="'+name+'"]'); if(el.type==='checkbox')el.checked=value;else el.value=value; el.dispatchEvent(new Event('input',{bubbles:true}));el.dispatchEvent(new Event('change',{bubbles:true})); })`);
     };
     await role('organizer');
     await go('/meetings/new');
     await fill({title:'Vue实际闭环组会',location:'302',start_at:'2025-01-02T14:00',end_at:'2025-01-02T15:00',confirmed:true});
+    await evaluate("[...document.querySelectorAll('button')].find(b=>b.textContent==='添加专家').click()");
+    await wait("document.querySelector('[name=guest_name]')",'guest row');
+    await fill({guest_name:'外校专家',guest_affiliation:'某大学'});
     await evaluate("document.querySelector('[name=reporter][value=\"3\"]').checked=true; document.querySelector('[name=ppt_required][value=\"3\"]').checked=true; document.querySelector('form.card').requestSubmit()");
     await wait("/^\\/meetings\\/\\d+$/.test(location.pathname) && document.querySelector('.meeting-meta')",'meeting published');
     const meetingPath = await evaluate('location.pathname');
@@ -292,6 +297,34 @@ async function main() {
     assert.equal(await evaluate("!!document.querySelector('.sidebar a[href=\"/students\"]')"),true);
     checks.push('teacher-import-preview-generated-password-student-login-and-graduation');
     checks.push('mentor-invitation-registration-student-self-registration-removed');
+
+    assert.equal(await evaluate("!document.querySelector('.sidebar a[href=\"/meetings/new\"]')"),true);
+    await go('/meetings');
+    assert.equal(await evaluate("!document.querySelector('main a[href=\"/meetings/new\"]')"),true);
+    await go('/students');
+    await evaluate("[...document.querySelectorAll('tr')].find(r=>r.textContent.includes('周同学')).querySelector('button[value=grant_organizer]').form.requestSubmit([...document.querySelectorAll('tr')].find(r=>r.textContent.includes('周同学')).querySelector('button[value=grant_organizer]'))");
+    await wait("[...document.querySelectorAll('tr')].find(r=>r.textContent.includes('周同学'))?.querySelector('button[value=revoke_organizer]')",'organizer granted');
+    await role('student');
+    await go('/meetings');
+    assert.equal(await evaluate("!!document.querySelector('main a[href=\"/meetings/new\"]') && !document.querySelector('.sidebar a[href=\"/meetings/new\"]')"),true);
+    checks.push('teacher-authorizes-student-organizer-and-single-meeting-entry');
+    await role('teacher');
+    await go(meetingPath);
+    assert.equal(await evaluate("document.querySelector('main').textContent.includes('外校专家') && document.querySelector('main').textContent.includes('某大学')"),true);
+    await go(reportPath);
+    await evaluate("{const form=document.querySelector('[name=kind][value=expert]').form;form.querySelector('textarea').value='专家建议补充实验';form.requestSubmit()}");
+    await wait("document.querySelector('main').textContent.includes('专家建议补充实验') && document.querySelector('main').textContent.includes('陈老师代录')",'expert note recorded');
+    checks.push('external-expert-roster-and-attributed-recording');
+    await role('organizer');
+    await go('/reports/2');
+    await evaluate("{const form=document.querySelector('[name=kind][value=peer]').form;form.querySelector('textarea').value='师兄建议增加对照';form.requestSubmit()}");
+    await wait("document.querySelector('main').textContent.includes('师兄建议增加对照')",'peer suggestion');
+    assert.equal(await evaluate("!document.querySelector('button[value=approve]')"),true);
+    await screenshot('peer-suggestions');
+    await role('teacher');
+    await go('/reports/2');
+    assert.equal(await evaluate("document.querySelector('main').textContent.includes('师兄建议增加对照')"),true);
+    checks.push('peer-suggestion-without-task-or-teacher-rights');
     await fs.writeFile(path.join(folder,'result.json'),JSON.stringify({passed:true,checks},null,2));
     console.log(JSON.stringify({passed:true,checks},null,2));
   } finally {
