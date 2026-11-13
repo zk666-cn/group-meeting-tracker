@@ -10,7 +10,7 @@ const fields = [['invited','参会'],['required','必到'],['reporter','预计�
 </script>
 <template>
   <PageState :loading="loading" :error="error" />
-  <template v-if="data"><div class="page-heading"><h1>登记组会</h1></div>
+  <template v-if="data"><div class="page-heading"><h1>发布组会</h1></div>
   <BusinessForm action="/meetings/new" class="card form-stack">
     <div class="form-grid"><label>组会名称<input name="title" required maxlength="120"></label><label>地点<input name="location" required maxlength="120"></label><label>开始时间<input type="datetime-local" name="start_at" required></label><label>结束时间<input type="datetime-local" name="end_at" required></label></div>
     <div><h2>组内参会成员与汇报要求</h2><p class="muted">必到、汇报或 PPT 要求均须勾选对应参会成员。</p><div class="table-wrap"><table><thead><tr><th>成员</th><th v-for="[,label] in fields" :key="label">{{ label }}</th></tr></thead><tbody>

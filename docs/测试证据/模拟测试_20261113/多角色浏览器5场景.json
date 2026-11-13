@@ -1,0 +1,10 @@
+{
+  "passed": true,
+  "checks": [
+    "empty-first-teacher-import-student-number-and-123456-login",
+    "same-browser-three-tabs-independent-role-sessions-and-teacher-entry",
+    "teacher-publishes-real-meeting-visible-to-student",
+    "student-logout-does-not-log-out-other-two-tabs",
+    "reset-all-role-logins-expire-and-return-to-empty-first-registration"
+  ]
+}

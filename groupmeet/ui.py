@@ -63,7 +63,8 @@ def install(app):
 
     @app.get('/api/session')
     def current_session():
-        return jsonify(user=public_user(), csrf_token=csrf(), today=today())
+        return jsonify(user=public_user(), csrf_token=csrf(), today=today(),
+                       simulation=current_app.config.get('SIMULATION_INFO'))
 
     @app.before_request
     def vue_shell():

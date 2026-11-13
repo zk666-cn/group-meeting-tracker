@@ -269,7 +269,7 @@ async function main() {
     await evaluate("[...document.querySelectorAll('button')].find(b=>b.textContent==='确认导入').click()");
     await wait("document.body.textContent.includes('已创建 1 个学生账号') && [...document.querySelectorAll('h2')].some(h=>h.textContent==='新账号与初始密码')",'student import');
     const imported=await evaluate("[...document.querySelectorAll('tr')].filter(r=>r.textContent.includes('20260088'))[0].querySelectorAll('td')[2].textContent");
-    assert(imported.startsWith('Gm!'));
+    assert.equal(imported,'123456');
     await screenshot('student-management');
     await go('/join-settings');
     await evaluate("window.confirm=()=>true;document.querySelector('main form').requestSubmit(document.querySelector('button[value=rotate]'))");
@@ -295,12 +295,12 @@ async function main() {
     await wait("location.pathname==='/login' && document.body.textContent.includes('注册成功')",'mentor registered');
     await login('mentor_new');
     assert.equal(await evaluate("!!document.querySelector('.sidebar a[href=\"/students\"]')"),true);
-    checks.push('teacher-import-preview-generated-password-student-login-and-graduation');
+    checks.push('teacher-import-preview-student-number-default-password-login-and-graduation');
     checks.push('mentor-invitation-registration-student-self-registration-removed');
 
     assert.equal(await evaluate("!document.querySelector('.sidebar a[href=\"/meetings/new\"]')"),true);
     await go('/meetings');
-    assert.equal(await evaluate("!document.querySelector('main a[href=\"/meetings/new\"]')"),true);
+    assert.equal(await evaluate("!!document.querySelector('main a[href=\"/meetings/new\"]') && !!document.querySelector('main a[href=\"/meetings/collect\"]')"),true);
     await go('/students');
     await evaluate("[...document.querySelectorAll('tr')].find(r=>r.textContent.includes('周同学')).querySelector('button[value=grant_organizer]').form.requestSubmit([...document.querySelectorAll('tr')].find(r=>r.textContent.includes('周同学')).querySelector('button[value=grant_organizer]'))");
     await wait("[...document.querySelectorAll('tr')].find(r=>r.textContent.includes('周同学'))?.querySelector('button[value=revoke_organizer]')",'organizer granted');

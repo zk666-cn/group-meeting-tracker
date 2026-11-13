@@ -2,7 +2,6 @@
 import csv
 import io
 import re
-import secrets
 
 from flask import Blueprint, abort, flash, g, jsonify, request, redirect
 from werkzeug.security import generate_password_hash
@@ -14,6 +13,7 @@ from .ui import page
 
 bp = Blueprint('students', __name__)
 LEVELS = {'本科生', '硕士', '博士'}
+INITIAL_PASSWORD = '123456'
 
 
 def teacher():
@@ -105,7 +105,7 @@ def import_students():
                 if find_existing(row['student_no']):
                     skipped.append(row['student_no'])
                     continue
-                password = 'Gm!' + secrets.token_urlsafe(10)
+                password = INITIAL_PASSWORD
                 db.execute('''INSERT INTO users (username,name,password_hash,role,is_organizer,student_no,entry_year,study_level)
                     VALUES (%s,%s,%s,'student',0,%s,%s,%s)''',
                     (row['student_no'], row['name'], generate_password_hash(password), row['student_no'], row['entry_year'], row['study_level']))
@@ -137,7 +137,7 @@ def manage(student_id):
         elif action in {'graduated', 'withdrawn'}:
             db.execute('UPDATE users SET account_status=%s,is_organizer=0 WHERE id=%s', (action, student_id))
         elif action == 'reset' and row['account_status'] == 'active':
-            password = 'Gm!' + secrets.token_urlsafe(10)
+            password = INITIAL_PASSWORD
             db.execute('UPDATE users SET password_hash=%s WHERE id=%s', (generate_password_hash(password), student_id))
             response = jsonify(credentials=[dict(name=row['name'], username=row['username'], password=password)], skipped=[])
             response.headers['Cache-Control'] = 'no-store'

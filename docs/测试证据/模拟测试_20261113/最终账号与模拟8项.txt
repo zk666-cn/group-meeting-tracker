@@ -1,0 +1,13 @@
+test_empty_first_teacher_and_independent_sessions (tests.test_simulation.SimulationTests.test_empty_first_teacher_and_independent_sessions) ... ok
+test_reset_invalidates_all_cookies_and_preserves_previous_data (tests.test_simulation.SimulationTests.test_reset_invalidates_all_cookies_and_preserves_previous_data) ... ok
+test_reset_requires_local_console_and_csrf_confirmation (tests.test_simulation.SimulationTests.test_reset_requires_local_console_and_csrf_confirmation) ... ok
+test_teacher_can_publish_and_collect (tests.test_simulation.SimulationTests.test_teacher_can_publish_and_collect) ... ok
+test_grade_rollover_profile_and_departure_preserve_history (tests.test_students.StudentAccountTests.test_grade_rollover_profile_and_departure_preserve_history) ... ok
+test_import_validation_all_or_nothing_and_teacher_permission (tests.test_students.StudentAccountTests.test_import_validation_all_or_nothing_and_teacher_permission) ... ok
+test_teacher_import_preview_credentials_and_duplicate_skip (tests.test_students.StudentAccountTests.test_teacher_import_preview_credentials_and_duplicate_skip) ... ok
+test_teacher_invitation_rotation_pause_and_account_reset (tests.test_students.StudentAccountTests.test_teacher_invitation_rotation_pause_and_account_reset) ... ok
+
+----------------------------------------------------------------------
+Ran 8 tests in 75.572s
+
+OK

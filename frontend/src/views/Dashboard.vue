@@ -15,7 +15,7 @@ const stats = computed(() => data.value ? [
 </script>
 <template>
   <PageState :loading="loading" :error="error" />
-  <template v-if="data"><div class="page-heading"><h1>{{ headings[section] }}</h1><div class="heading-actions"><span class="current-date">{{ state.today }}</span><router-link v-if="section === 'meetings' && state.user.role === 'student' && state.user.is_organizer" class="button" to="/meetings/new">手工登记</router-link><router-link v-if="section === 'meetings' && state.user.role === 'student' && state.user.is_organizer" class="button secondary" to="/meetings/collect">发起排期</router-link></div></div>
+  <template v-if="data"><div class="page-heading"><h1>{{ headings[section] }}</h1><div class="heading-actions"><span class="current-date">{{ state.today }}</span><router-link v-if="section === 'meetings' && (state.user.role === 'teacher' || state.user.is_organizer)" class="button" to="/meetings/new">发布组会</router-link><router-link v-if="section === 'meetings' && (state.user.role === 'teacher' || state.user.is_organizer)" class="button secondary" to="/meetings/collect">发起排期</router-link></div></div>
     <div v-if="section === 'overview'" class="stats-grid"><div v-for="[label,count,unit] in stats" :key="label" class="stat"><span>{{ label }}</span><strong>{{ count }}<small>{{ unit }}</small></strong></div></div>
     <section v-if="section === 'meetings'" id="meetings" class="card data-panel"><div class="section-heading"><div class="section-title"><h2>组会安排</h2><span class="record-count">{{ data.meetings.length }} 条记录</span></div></div>
       <div class="table-wrap"><table class="data-table"><thead><tr><th>组会名称</th><th>会议时间</th><th>地点</th><th>负责人</th><th>状态</th><th class="align-right">操作</th></tr></thead><tbody>

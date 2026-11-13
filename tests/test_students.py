@@ -19,6 +19,8 @@ class StudentAccountTests(MySQLWorkflowFixture):
         credential = result['credentials'][0]
         user = get_db().execute("SELECT * FROM users WHERE username='20260001'").fetchone()
         self.assertEqual((user['role'],user['is_organizer'],user['entry_year'],user['study_level']),('student',0,2026,'硕士'))
+        self.assertEqual(credential['username'], '20260001')
+        self.assertEqual(credential['password'], '123456')
         self.assertTrue(check_password_hash(user['password_hash'], credential['password']))
         self.assertNotEqual(user['password_hash'], credential['password'])
         self.assertEqual(self.upload('/students/import').get_json()['skipped'], ['20260001'])

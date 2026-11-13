@@ -1,0 +1,67 @@
+test_attendance_archive_corrections_photos_and_handover (tests.test_complete_release.CompleteReleaseTests.test_attendance_archive_corrections_photos_and_handover) ... ok
+test_collection_unknown_conflict_and_recomputed_publication (tests.test_complete_release.CompleteReleaseTests.test_collection_unknown_conflict_and_recomputed_publication) ... ok
+test_literature_atomic_validation_visibility_lock_and_history (tests.test_complete_release.CompleteReleaseTests.test_literature_atomic_validation_visibility_lock_and_history) ... ok
+test_reschedule_preserves_old_leave_and_current_revision (tests.test_complete_release.CompleteReleaseTests.test_reschedule_preserves_old_leave_and_current_revision) ... ok
+test_round_reset_deadline_nonmember_and_old_answer_rejection (tests.test_complete_release.CompleteReleaseTests.test_round_reset_deadline_nonmember_and_old_answer_rejection) ... ok
+test_expert_notes_validate_meeting_source_recorder_and_private_report_access (tests.test_discussion.DiscussionTests.test_expert_notes_validate_meeting_source_recorder_and_private_report_access) ... ok
+test_external_experts_are_meeting_records_not_accounts_and_validate_atomically (tests.test_discussion.DiscussionTests.test_external_experts_are_meeting_records_not_accounts_and_validate_atomically) ... ok
+test_peer_feedback_private_visibility_and_no_teacher_task_rights (tests.test_discussion.DiscussionTests.test_peer_feedback_private_visibility_and_no_teacher_task_rights) ... ok
+test_teacher_grants_and_revokes_organizer_without_material_privilege (tests.test_discussion.DiscussionTests.test_teacher_grants_and_revokes_organizer_without_material_privilege) ... ok
+test_concurrent_initialization_only_one_teacher_and_group (tests.test_initial_setup.InitialSetupTests.test_concurrent_initialization_only_one_teacher_and_group) ... ok
+test_empty_installation_can_initialize_without_invitation (tests.test_initial_setup.InitialSetupTests.test_empty_installation_can_initialize_without_invitation) ... ok
+test_existing_records_never_reopen_initial_setup (tests.test_initial_setup.InitialSetupTests.test_existing_records_never_reopen_initial_setup) ... ok
+test_concurrent_teachers_cannot_review_same_submission_twice (tests.test_mysql.MySQLSpecificTests.test_concurrent_teachers_cannot_review_same_submission_twice) ... ok
+test_failed_migration_rolls_back_all_imported_rows (tests.test_mysql.MySQLSpecificTests.test_failed_migration_rolls_back_all_imported_rows) ... ok
+test_migration_preserves_all_fields_and_refuses_overwrite (tests.test_mysql.MySQLSpecificTests.test_migration_preserves_all_fields_and_refuses_overwrite) ... ok
+test_real_mysql_storage_identity_and_foreign_keys (tests.test_mysql.MySQLSpecificTests.test_real_mysql_storage_identity_and_foreign_keys) ... ok
+test_concurrent_same_username_creates_one_account (tests.test_registration.RegistrationTests.test_concurrent_same_username_creates_one_account) ... ok
+test_duplicate_account_preserves_existing_password_and_role (tests.test_registration.RegistrationTests.test_duplicate_account_preserves_existing_password_and_role) ... ok
+test_logged_in_user_is_redirected_without_registering_another_account (tests.test_registration.RegistrationTests.test_logged_in_user_is_redirected_without_registering_another_account) ... ok
+test_registered_teacher_and_existing_student_permissions (tests.test_registration.RegistrationTests.test_registered_teacher_and_existing_student_permissions) ... ok
+test_registration_page_link_and_csrf (tests.test_registration.RegistrationTests.test_registration_page_link_and_csrf) ... ok
+test_success_fixed_teacher_role_hashed_password_and_login (tests.test_registration.RegistrationTests.test_success_fixed_teacher_role_hashed_password_and_login) ... ok
+test_teacher_code_is_required_and_never_public (tests.test_registration.RegistrationTests.test_teacher_code_is_required_and_never_public) ... ok
+test_validation_keeps_passwords_out_of_error_response (tests.test_registration.RegistrationTests.test_validation_keeps_passwords_out_of_error_response) ... ok
+test_coordination_example_and_update_to_formal (tests.test_scheduling.SchedulingTests.test_coordination_example_and_update_to_formal) ... ok
+test_no_cross_day_or_gap_window_and_no_duplicate_overlapping_window (tests.test_scheduling.SchedulingTests.test_no_cross_day_or_gap_window_and_no_duplicate_overlapping_window) ... ok
+test_required_people_must_be_free_for_the_whole_window (tests.test_scheduling.SchedulingTests.test_required_people_must_be_free_for_the_whole_window) ... ok
+test_sort_by_available_then_start_and_empty_cases (tests.test_scheduling.SchedulingTests.test_sort_by_available_then_start_and_empty_cases) ... ok
+test_unfilled_is_distinct_from_conflict_and_no_fake_candidate (tests.test_scheduling.SchedulingTests.test_unfilled_is_distinct_from_conflict_and_no_fake_candidate) ... ok
+test_empty_first_teacher_and_independent_sessions (tests.test_simulation.SimulationTests.test_empty_first_teacher_and_independent_sessions) ... ok
+test_reset_invalidates_all_cookies_and_preserves_previous_data (tests.test_simulation.SimulationTests.test_reset_invalidates_all_cookies_and_preserves_previous_data) ... ok
+test_reset_requires_local_console_and_csrf_confirmation (tests.test_simulation.SimulationTests.test_reset_requires_local_console_and_csrf_confirmation) ... ok
+test_teacher_can_publish_and_collect (tests.test_simulation.SimulationTests.test_teacher_can_publish_and_collect) ... ok
+test_grade_rollover_profile_and_departure_preserve_history (tests.test_students.StudentAccountTests.test_grade_rollover_profile_and_departure_preserve_history) ... ok
+test_import_validation_all_or_nothing_and_teacher_permission (tests.test_students.StudentAccountTests.test_import_validation_all_or_nothing_and_teacher_permission) ... ok
+test_teacher_import_preview_credentials_and_duplicate_skip (tests.test_students.StudentAccountTests.test_teacher_import_preview_credentials_and_duplicate_skip) ... ok
+test_teacher_invitation_rotation_pause_and_account_reset (tests.test_students.StudentAccountTests.test_teacher_invitation_rotation_pause_and_account_reset) ... ok
+test_fetch_success_preserves_flash_until_actual_navigation (tests.test_user_feedback.UserFeedbackTests.test_fetch_success_preserves_flash_until_actual_navigation) ... ok
+test_fetch_upload_error_does_not_save_partial_data_and_exposes_current_csrf (tests.test_user_feedback.UserFeedbackTests.test_fetch_upload_error_does_not_save_partial_data_and_exposes_current_csrf) ... ok
+test_remember_login_is_optional_and_logout_revokes_browser_session (tests.test_user_feedback.UserFeedbackTests.test_remember_login_is_optional_and_logout_revokes_browser_session) ... ok
+test_teacher_cannot_be_selected_as_expected_reporter (tests.test_user_feedback.UserFeedbackTests.test_teacher_cannot_be_selected_as_expected_reporter) ... ok
+test_teacher_report_entry_and_direct_write_are_denied (tests.test_user_feedback.UserFeedbackTests.test_teacher_report_entry_and_direct_write_are_denied) ... ok
+test_api_privacy_and_teacher_permission (tests.test_vue.VueTests.test_api_privacy_and_teacher_permission) ... ok
+test_json_errors_and_csrf_recovery (tests.test_vue.VueTests.test_json_errors_and_csrf_recovery) ... ok
+test_session_api_and_login_remember (tests.test_vue.VueTests.test_session_api_and_login_remember) ... ok
+test_vue_routes_refresh_shell_and_api_are_separate (tests.test_vue.VueTests.test_vue_routes_refresh_shell_and_api_are_separate) ... D:\es\������ҵ\tests\test_vue.py:55: ResourceWarning: unclosed file <_io.BufferedReader name='D:\\es\\������ҵ\\groupmeet\\static\\vue\\index.html'>
+  response = self.client.get(route, headers={'Accept': 'text/html'})
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+D:\es\������ҵ\tests\test_vue.py:60: ResourceWarning: unclosed file <_io.BufferedReader name='D:\\es\\������ҵ\\groupmeet\\static\\vue\\index.html'>
+  response = self.client.get(route)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+ok
+test_all_pages_render_for_each_role (tests.test_workflow.WorkflowTests.test_all_pages_render_for_each_role) ... ok
+test_attachment_replacement_and_sharing_preserve_private_comments (tests.test_workflow.WorkflowTests.test_attachment_replacement_and_sharing_preserve_private_comments) ... ok
+test_complete_two_meeting_workflow_and_stale_reviews (tests.test_workflow.WorkflowTests.test_complete_two_meeting_workflow_and_stale_reviews) ... ok
+test_create_validation_and_material_missing (tests.test_workflow.WorkflowTests.test_create_validation_and_material_missing) ... ok
+test_csrf_authentication_and_download_login (tests.test_workflow.WorkflowTests.test_csrf_authentication_and_download_login) ... ok
+test_ended_and_archived_material_lock_and_archive_supplement (tests.test_workflow.WorkflowTests.test_ended_and_archived_material_lock_and_archive_supplement) ... ok
+test_private_ppt_and_results_are_not_granted_by_organizer_role (tests.test_workflow.WorkflowTests.test_private_ppt_and_results_are_not_granted_by_organizer_role) ... ok
+test_result_attachment_permissions_and_student_cannot_review (tests.test_workflow.WorkflowTests.test_result_attachment_permissions_and_student_cannot_review) ... ok
+test_upload_rejections_leave_no_report_or_orphan_file (tests.test_workflow.WorkflowTests.test_upload_rejections_leave_no_report_or_orphan_file) ... ok
+test_wrong_owner_cannot_manage_and_future_meeting_cannot_end (tests.test_workflow.WorkflowTests.test_wrong_owner_cannot_manage_and_future_meeting_cannot_end) ... ok
+
+----------------------------------------------------------------------
+Ran 56 tests in 246.159s
+
+OK

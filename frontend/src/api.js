@@ -1,7 +1,7 @@
 import { reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
-export const state = reactive({ user: null, csrf: '', today: '', messages: [], revision: 0, pending: 0 })
+export const state = reactive({ user: null, csrf: '', today: '', messages: [], revision: 0, pending: 0, simulation: null })
 export async function request(path, options = {}) {
   let response
   try {
@@ -24,6 +24,7 @@ export async function session() {
   const body = await request('/api/session')
   state.user = body.user
   state.today = body.today
+  state.simulation = body.simulation || null
 }
 export function usePage() {
   const route = useRoute(), router = useRouter()
