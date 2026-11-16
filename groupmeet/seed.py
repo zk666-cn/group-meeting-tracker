@@ -12,11 +12,11 @@ def seed_demo():
     with transaction() as db:
         for username, name, role, organizer in (
             ('teacher', '陈老师', 'teacher', 0),
-            ('organizer', '林同学', 'student', 1),
+            ('organizer', '林同学', 'student', 0),
             ('student', '周同学', 'student', 0),
         ):
-            db.execute('INSERT INTO users(username,name,password_hash,role,is_organizer) VALUES (%s,%s,%s,%s,%s)',
-                       (username, name, generate_password_hash('Demo12345!'), role, organizer))
+            db.execute('INSERT INTO users(username,name,password_hash,role,is_organizer,study_level,entry_year,college) VALUES (%s,%s,%s,%s,%s,%s,%s,%s)',
+                       (username, name, generate_password_hash('Demo12345!'), role, organizer,('博士' if username=='organizer' else '硕士') if role=='student' else None,base.year-int(base.month<9) if role=='student' else None,'计算机科学与技术学院' if role=='teacher' else None))
         for title, start, status in (
             ('第 07 次组会 · 阶段进展回顾', base - timedelta(days=7), 'archived'),
             ('第 08 次组会 · 实验结果讨论', base + timedelta(days=2), 'published'),

@@ -17,5 +17,4 @@ with create_app().app_context():
         counts = import_sqlite(ROOT / 'instance' / 'groupmeet.sqlite3')
         print(f"原数据已迁移并核对：{counts['users']} 个账号，{counts['meetings']} 场组会。")
     else:
-        seed_demo()
-        print('MySQL 演示数据已创建。')
+        print('空数据库已准备好，请打开 /register 初始化课题组并注册首位导师。演示数据需另行执行 seed-demo。')

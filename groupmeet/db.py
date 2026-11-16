@@ -124,3 +124,28 @@ def init_db():
     for statement in sql.split(';'):
         if statement.strip():
             get_db().execute(statement)
+
+    # Incremental upgrade of the existing users table; never rebuild business data.
+    columns = {r['Field'] for r in get_db().execute('SHOW COLUMNS FROM users')}
+    additions = {
+        'student_no': 'VARCHAR(32) COLLATE utf8mb4_bin NULL UNIQUE',
+        'entry_year': 'INT NULL', 'study_level': 'VARCHAR(12) NULL',
+        'account_status': "VARCHAR(12) NOT NULL DEFAULT 'active'",
+        'auth_version': 'INT NOT NULL DEFAULT 0',
+        'mentor_type': "ENUM('primary','assistant') NOT NULL DEFAULT 'primary'",
+        'academic_title': 'VARCHAR(16) NULL',
+        'college': 'VARCHAR(120) NULL', 'degree_type': 'VARCHAR(16) NULL',
+        'major': "VARCHAR(120) NOT NULL DEFAULT ''", 'major_field': "VARCHAR(120) NOT NULL DEFAULT ''",
+    }
+    for name, definition in additions.items():
+        if name not in columns:
+            get_db().execute(f'ALTER TABLE users ADD COLUMN `{name}` {definition}')
+
+    if 'group_name' not in {r['Field'] for r in get_db().execute('SHOW COLUMNS FROM registration_settings')}:
+        get_db().execute('ALTER TABLE registration_settings ADD COLUMN group_name VARCHAR(80) NULL')
+    for table in ('users', 'meetings'):
+        if 'direction_id' not in {r['Field'] for r in get_db().execute(f'SHOW COLUMNS FROM {table}')}:
+            get_db().execute(f'ALTER TABLE {table} ADD COLUMN direction_id INT NULL, ADD FOREIGN KEY (direction_id) REFERENCES research_directions(id)')
+    meeting_columns={r['Field'] for r in get_db().execute('SHOW COLUMNS FROM meetings')}
+    for name,definition in [('meeting_type','VARCHAR(16) NULL'),('direction_ids_json','TEXT NULL')]:
+        if name not in meeting_columns:get_db().execute(f'ALTER TABLE meetings ADD COLUMN {name} {definition}')

@@ -1,0 +1,1 @@
+{% extends 'base.html' %}{% block content %}<h1>研究方向</h1>{% for d in directions %}<p>{{d.name}} · {{d.member_ids|length}}人</p>{% endfor %}{% endblock %}

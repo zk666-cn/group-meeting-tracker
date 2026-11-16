@@ -10,7 +10,7 @@
 <body class="{{ 'app-page' if g.user else 'auth-page' }}">
 {% if g.user %}<header class="topbar"><div class="topbar-inner">
   <a class="brand" href="{{ url_for('meetings.dashboard') }}"><img class="university-logo" src="{{ url_for('static', filename='images/gzu-logo-white.png') }}" alt="贵州大学" width="182" height="50"><span class="system-name">组会管理系统</span></a>
-  <div class="account"><span class="account-role">{{ '教师' if g.user.role == 'teacher' else ('学生组织者' if g.user.is_organizer else '学生') }}</span><span>{{ g.user.name }}</span>
+  <div class="account"><span class="account-role">{{ '教师' if g.user.role == 'teacher' else ('博士生' if g.user.study_level=='博士' else '学生') }}</span><span>{{ g.user.name }}</span>
   <form method="post" action="{{ url_for('auth.logout') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="text-button">退出登录</button></form></div>
 </div></header>{% endif %}
 {% if g.user %}
@@ -20,7 +20,6 @@
     <a class="{{ 'active' if request.endpoint in ['meetings.detail','reports.edit','reports.detail'] }}" href="{{ url_for('meetings.dashboard') }}#meetings">组会安排</a>
     <a class="{{ 'active' if request.endpoint == 'tasks.detail' }}" href="{{ url_for('meetings.dashboard') }}#followups">跟进事项</a>
     <a class="{{ 'active' if request.endpoint == 'meetings.history' }}" href="{{ url_for('meetings.history') }}" {% if request.endpoint == 'meetings.history' %}aria-current="page"{% endif %}>历史回查</a>
-    {% if g.user.role == 'teacher' or g.user.is_organizer %}<a class="{{ 'active' if request.endpoint == 'meetings.create' }}" href="{{ url_for('meetings.create') }}" {% if request.endpoint == 'meetings.create' %}aria-current="page"{% endif %}>登记组会</a>{% endif %}
   </nav>
 </aside>
 {% endif %}

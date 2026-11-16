@@ -8,6 +8,8 @@ from .db import get_db, transaction
 from .files import prepare_upload, store_attachment
 from .services import get_report, get_task, required_text
 
+from .ui import page
+
 bp = Blueprint('tasks', __name__)
 
 
@@ -35,8 +37,12 @@ def comment(report_id):
             (report_id,teacher_id,body,after_archive,created_at) VALUES (%s,%s,%s,%s,%s)''',
             (report_id, g.user['id'], body, int(report['meeting_status'] == 'archived'), now())).lastrowid
         if title:
-            db.execute('''INSERT INTO tasks (comment_id,owner_id,title,requirement,due_date,created_at)
-                VALUES (%s,%s,%s,%s,%s,%s)''', (comment_id, report['author_id'], title, requirement, due, now()))
+            task_id = db.execute('''INSERT INTO tasks (comment_id,owner_id,title,requirement,due_date,created_at)
+                VALUES (%s,%s,%s,%s,%s,%s)''', (comment_id, report['author_id'], title, requirement, due, now())).lastrowid
+        from .notifications import send
+        send(db, [report['author_id']], f'comment:{comment_id}', '收到教师点评', '教师已对你的汇报添加点评。', f'/reports/{report_id}')
+        if title:
+            send(db, [report['author_id']], f'task:{task_id}:assigned', '收到跟进事项', f'{title}，截止日期：{due}。', f'/tasks/{task_id}')
     flash('点评已保存。' + ('事项已派发给汇报人。' if title else ''), 'success')
     return redirect(url_for('reports.detail', report_id=report_id))
 
@@ -55,7 +61,7 @@ def detail(task_id):
     related = get_db().execute('''SELECT r.id,r.title,m.title meeting_title FROM reports r
         JOIN meetings m ON m.id=r.meeting_id WHERE r.author_id=%s AND m.start_at>%s
         ORDER BY m.start_at DESC''', (task['owner_id'], task['origin_start'])).fetchall()
-    return render_template('task.html', task=task, updates=updates,
+    return page('task.html', task=task, updates=updates,
                            latest_submission=latest_submission, related=related)
 
 
@@ -94,6 +100,9 @@ def update(task_id):
                 stored_path = store_attachment(db, prepared, update_id=update_id)
             new_status = 'review' if action == 'submit' else 'active'
             db.execute('UPDATE tasks SET status=%s WHERE id=%s', (new_status, task_id))
+            if action == 'submit':
+                from .notifications import send, teachers
+                send(db, teachers(db), f'task:{task_id}:submit:{update_id}', '事项待验收', f'{g.user["name"]}已提交事项结果。', f'/tasks/{task_id}')
     except BaseException:
         if stored_path:
             stored_path.unlink(missing_ok=True)
@@ -126,5 +135,8 @@ def review(task_id):
             (task_id, g.user['id'], decision, body, submission_id, now()))
         db.execute('UPDATE tasks SET status=%s WHERE id=%s',
                    ('done' if decision == 'approve' else 'active', task_id))
+        from .notifications import send
+        send(db, [task['owner_id']], f'task:{task_id}:{decision}:{submission_id}',
+             '事项验收通过' if decision=='approve' else '事项被退回', '教师已处理你的事项提交，请查看验收意见。', f'/tasks/{task_id}')
     flash('验收通过，事项已完成。' if decision == 'approve' else '已退回，学生可以修改后再次提交。', 'success')
     return redirect(url_for('tasks.detail', task_id=task_id))

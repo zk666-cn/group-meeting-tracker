@@ -6,6 +6,9 @@ from .db import get_db, transaction
 from .files import prepare_upload, store_attachment
 from .services import can_read_report, get_meeting, get_report, get_task, required_text
 
+from .ui import page
+from . import literature
+
 bp = Blueprint('reports', __name__)
 
 
@@ -29,6 +32,7 @@ def edit(meeting_id):
         optional = [request.form.get(k, '').strip() for k in ('abstract', 'problems', 'next_plan')]
         if any(len(v) > 10000 for v in optional):
             abort(400, '每项内容请控制在 10000 字以内。')
+        references = literature.parse(request.form['literature']) if 'literature' in request.form else None
         prepared = prepare_upload(request.files.get('ppt'), 'ppt')
         stored_path = None
         old_names = []
@@ -49,6 +53,8 @@ def edit(meeting_id):
                     report_id = db.execute('''INSERT INTO reports
                         (title,abstract,progress,problems,next_plan,shared,updated_at,meeting_id,author_id,created_at)
                         VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)''', (*values, meeting_id, g.user['id'], stamp)).lastrowid
+                if references is not None:
+                    literature.save(db, report_id, references)
                 if prepared:
                     old_names = [r['stored_name'] for r in db.execute(
                         'SELECT stored_name FROM attachments WHERE report_id=%s', (report_id,))]
@@ -68,7 +74,7 @@ def edit(meeting_id):
         return redirect(url_for('reports.detail', report_id=report_id))
     attachment = None if not report else get_db().execute('SELECT * FROM attachments WHERE report_id=%s',
                                                          (report['id'],)).fetchone()
-    return render_template('report_form.html', meeting=meeting, report=report, attachment=attachment)
+    return page('report_form.html', meeting=meeting, report=report, attachment=attachment, literature=literature.for_report(get_db(), report['id']) if report else [])
 
 
 @bp.get('/reports/<int:report_id>')
@@ -76,17 +82,18 @@ def edit(meeting_id):
 def detail(report_id):
     report = get_report(report_id)
     if not can_read_report(g.user, report):
-        abort(403, '这份汇报尚未共享，仅本人和老师可以查看。')
+        abort(403, '没有权限查看这份汇报。')
     db = get_db()
     # Sharing a PPT/report does not share private teacher comments or task results.
     private = g.user['role'] == 'teacher' or g.user['id'] == report['author_id']
-    comments = db.execute('''SELECT c.*,u.name teacher_name FROM comments c JOIN users u ON u.id=c.teacher_id
+    comments = db.execute('''SELECT c.*,u.name teacher_name,u.academic_title teacher_title FROM comments c JOIN users u ON u.id=c.teacher_id
         WHERE c.report_id=%s ORDER BY c.id''', (report_id,)).fetchall() if private else []
     tasks = db.execute('''SELECT t.* FROM tasks t JOIN comments c ON c.id=t.comment_id
         WHERE c.report_id=%s ORDER BY t.id''', (report_id,)).fetchall() if private else []
     attachment = db.execute('SELECT * FROM attachments WHERE report_id=%s', (report_id,)).fetchone()
-    return render_template('report.html', report=report, comments=comments, tasks=tasks,
-                           attachment=attachment, private=private)
+    from .discussion import context
+    return page('report.html', **context(report), report=report, comments=comments, tasks=tasks,
+                           attachment=attachment, private=private, literature=literature.for_report(db, report_id))
 
 
 @bp.get('/attachments/<int:attachment_id>/download')
@@ -97,7 +104,7 @@ def download(attachment_id):
         abort(404, '附件不存在。')
     if row['report_id']:
         if not can_read_report(g.user, get_report(row['report_id'])):
-            abort(403, '未共享的 PPT 仅本人和老师可下载。')
+            abort(403, '没有权限下载这份 PPT。')
     else:
         update = get_db().execute('SELECT task_id FROM task_updates WHERE id=%s',
                                   (row['update_id'],)).fetchone()

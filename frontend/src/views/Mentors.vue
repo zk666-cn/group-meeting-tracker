@@ -1,0 +1,10 @@
+<script setup>
+import {ref,computed,watch} from 'vue'
+import {usePage,roleLabel,state} from '../api'
+import PageState from '../components/PageState.vue'
+import Pagination from '../components/Pagination.vue'
+const {data,loading,error}=usePage(),page=ref(1),pageSize=ref(10)
+const visible=computed(()=>data.value?.mentors.slice((page.value-1)*pageSize.value,page.value*pageSize.value)||[])
+watch(()=>data.value?.mentors.length,n=>{if(n!==undefined)page.value=Math.min(page.value,Math.max(1,Math.ceil(n/pageSize.value)))})
+</script>
+<template><PageState :loading="loading" :error="error"/><template v-if="data"><div class="page-heading"><h1>组内导师</h1><router-link v-if="data.can_invite" class="button" to="/join-settings">邀请小导师</router-link></div><section class="card"><div class="table-wrap"><table><thead><tr><th>姓名</th><th>账号</th><th>身份与职称</th><th>学院</th><th>研究方向</th><th>指导范围</th><th>操作</th></tr></thead><tbody><tr v-for="m in visible" :key="m.id"><td>{{m.name}}</td><td>{{m.username}}</td><td>{{roleLabel(m)}}<small v-if="m.role==='teacher' && !m.academic_title" class="muted"> · 职称待填写</small></td><td>{{m.role==='teacher'?(m.mentor_type==='primary'?'—':'计算机学院'):(m.college||'—')}}</td><td>{{m.role==='teacher' && m.mentor_type==='primary'?'—':m.direction_name||'未分配'}}</td><td>{{m.role==='teacher' && m.mentor_type==='primary'?'全组':m.advisee_count+' 名硕士'}}</td><td><div class="row-actions"><router-link v-if="data.can_invite || m.id===state.user.id" class="text-link" :to="m.role==='teacher' && m.mentor_type==='primary'?'/students':'/mentors/'+m.id">{{m.role==='teacher' && m.mentor_type==='primary'?'学生管理':'指导学生'}}</router-link><router-link v-if="m.role==='teacher' && (data.can_invite || m.id===state.user.id)" class="text-link" to="/join-settings">设置</router-link></div></td></tr></tbody></table></div><p v-if="!data.assistant_count" class="empty">当前没有小导师。可邀请教师小导师注册，或在学生管理中为硕士关联博士生小导师。</p><Pagination :page="page" :page-size="pageSize" :total="data.mentors.length" @page="page=$event" @size="pageSize=$event;page=1"/></section></template></template>

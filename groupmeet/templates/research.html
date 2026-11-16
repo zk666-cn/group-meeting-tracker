@@ -1,0 +1,1 @@
+{% extends 'base.html' %}{% block content %}<h1>{{student.name}}的科研成果</h1>{% for record in records %}<p>{{record.title}} · {{record.status}}</p>{% endfor %}{% endblock %}

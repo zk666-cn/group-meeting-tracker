@@ -1,0 +1,12 @@
+fieldset { display: contents; margin: 0; padding: 0; border: 0; min-width: 0; }
+fieldset:disabled button { cursor: wait; opacity: .7; }
+.sidebar a.router-link-active:not(.active) { font-weight: inherit; }
+.auth-page #app { min-height: 100vh; }
+.form-feedback a { text-decoration: underline; }
+
+.slot-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(155px,1fr)); gap:8px; margin:12px 0; }
+.audit-record { min-width:0; overflow-wrap:anywhere; }
+.break-text { overflow-wrap:anywhere; }
+.row-actions { display:flex;align-items:center;gap:8px;flex-wrap:wrap; }
+.sidebar nav a svg { flex-shrink:0; }
+.table-pagination { padding:0 18px 14px; }

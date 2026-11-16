@@ -7,6 +7,9 @@ from .auth import login_required
 from .db import get_db, transaction
 from .services import can_manage_meeting, get_material_status, get_meeting, required_text
 
+from .ui import page
+from .meeting_rules import schedule_transaction,check_conflicts,warn_conflicts,meeting_conflicts
+
 bp = Blueprint('meetings', __name__)
 
 
@@ -14,25 +17,35 @@ bp = Blueprint('meetings', __name__)
 @login_required
 def dashboard():
     db = get_db()
-    meetings = db.execute('''SELECT m.*,u.name organizer_name,
+    meetings = db.execute('''SELECT m.*,u.name organizer_name,d.name direction_name,
+        EXISTS(SELECT 1 FROM invitations i WHERE i.meeting_id=m.id AND i.user_id=%s) is_invited,
+        EXISTS(SELECT 1 FROM invitations i WHERE i.meeting_id=m.id AND i.user_id=%s AND i.required=1) is_required,
+        EXISTS(SELECT 1 FROM invitations i WHERE i.meeting_id=m.id AND i.user_id=%s AND i.reporter=1) is_reporter,
         (SELECT COUNT(*) FROM invitations i WHERE i.meeting_id=m.id) invited_count
-        FROM meetings m JOIN users u ON u.id=m.organizer_id
-        ORDER BY CASE WHEN m.status='published' THEN 0 ELSE 1 END,m.start_at DESC''').fetchall()
+        FROM meetings m JOIN users u ON u.id=m.organizer_id LEFT JOIN research_directions d ON d.id=m.direction_id
+        ORDER BY CASE WHEN m.status='published' THEN 0 ELSE 1 END,m.start_at DESC''', (g.user['id'],)*3).fetchall()
     condition = '' if g.user['role'] == 'teacher' else 'WHERE t.owner_id=%s'
     args = () if g.user['role'] == 'teacher' else (g.user['id'],)
-    tasks = db.execute(f'''SELECT t.*,u.name owner_name,m.title meeting_title
+    tasks = db.execute(f'''SELECT t.*,u.name owner_name,m.title meeting_title,m.direction_id,m.meeting_type,m.direction_ids_json
         FROM tasks t JOIN users u ON u.id=t.owner_id JOIN comments c ON c.id=t.comment_id
         JOIN reports r ON r.id=c.report_id JOIN meetings m ON m.id=r.meeting_id
         {condition} ORDER BY CASE WHEN t.status='done' THEN 1 ELSE 0 END,t.due_date,t.id''', args).fetchall()
-    return render_template('dashboard.html', meetings=meetings, tasks=tasks)
+    from .directions import choices,grouped
+    meetings=[grouped(m) for m in meetings]
+    tasks=[grouped(t) for t in tasks]
+    from .overview import teacher_summary
+    return page('dashboard.html', meetings=meetings, tasks=tasks,directions=choices(), summary=teacher_summary() if g.user['role']=='teacher' else None)
 
 
 @bp.route('/meetings/new', methods=['GET', 'POST'])
 @login_required
 def create():
-    if g.user['role'] != 'teacher' and not g.user['is_organizer']:
-        abort(403, '创建组会需要老师身份或组织权限。')
-    users = get_db().execute('SELECT id,name,role FROM users ORDER BY role,id').fetchall()
+    from .mentorship import can_organize
+    if not can_organize(g.user):
+        abort(403, '只有教师和博士生可以发布组会。')
+    users = get_db().execute("SELECT id,name,role,study_level,direction_id,mentor_type,academic_title FROM users WHERE account_status='active' ORDER BY role,id").fetchall()
+    from .mentorship import with_roles
+    users=with_roles(users)
     if request.method == 'POST':
         title = required_text('title', '组会名称', 120)
         location = required_text('location', '地点', 120)
@@ -47,27 +60,52 @@ def create():
             ppt = {int(v) for v in request.form.getlist('ppt_required')}
         except ValueError:
             abort(400, '请填写有效的人员和起止时间，结束时间应晚于开始时间。')
+        from .services import validate_meeting_times
+        validate_meeting_times(start, end)
         if not invited or not invited <= {u['id'] for u in users}:
             abort(400, '请至少选择一名有效的受邀人。')
         if not (required <= invited and reporters <= invited and ppt <= reporters):
-            abort(400, '必到人和汇报人必须受邀；要求 PPT 的成员必须是汇报人。')
+            abort(400, '人员选择不一致，请检查参会成员及汇报要求。')
         if not reporters <= {u['id'] for u in users if u['role'] == 'student'}:
             abort(400, '预计汇报人只能选择学生，老师无需提交学生汇报。')
         if request.form.get('confirmed') != 'yes':
             abort(400, '请先确认已与老师及必到人员协调好会议时间。')
-        with transaction() as db:
+        guest_names = request.form.getlist('guest_name')
+        guest_affiliations = request.form.getlist('guest_affiliation')
+        if len(guest_names) != len(guest_affiliations) or len(guest_names) > 10:
+            abort(400, '校外专家最多10位，请完整填写姓名与单位信息。')
+        guests = []
+        for name, affiliation in zip(guest_names, guest_affiliations):
+            name, affiliation = name.strip(), affiliation.strip()
+            if not name and not affiliation:
+                continue
+            if not name or len(name) > 80 or len(affiliation) > 120 or not name.isprintable() or (affiliation and not affiliation.isprintable()):
+                abort(400, '请填写有效专家姓名，姓名最多80字、单位最多120字。')
+            guests.append((name, affiliation))
+        from .directions import audience
+        with schedule_transaction() as db:
+            if not invited<={u['id'] for u in db.execute("SELECT id FROM users WHERE account_status='active'")}:abort(409,'成员状态已变化，请刷新名单。')
+            grouping=audience(invited,required)
+            warnings=check_conflicts(invited,required,start.isoformat(timespec='seconds'),end.isoformat(timespec='seconds'))
             meeting_id = db.execute('''INSERT INTO meetings
-                (title,location,organizer_id,status,start_at,end_at,created_at)
-                VALUES (%s,%s,%s,'published',%s,%s,%s)''',
+                (title,location,organizer_id,status,start_at,end_at,created_at,direction_id,meeting_type,direction_ids_json)
+                VALUES (%s,%s,%s,'published',%s,%s,%s,%s,%s,%s)''',
                 (title, location, g.user['id'], start.isoformat(timespec='seconds'),
-                 end.isoformat(timespec='seconds'), now())).lastrowid
+                 end.isoformat(timespec='seconds'), now(),grouping['direction_id'],grouping['meeting_type'],grouping['direction_ids_json'])).lastrowid
             db.executemany('''INSERT INTO invitations
                 (meeting_id,user_id,required,reporter,ppt_required) VALUES (%s,%s,%s,%s,%s)''',
                 [(meeting_id, uid, int(uid in required), int(uid in reporters), int(uid in ppt))
                  for uid in sorted(invited)])
+            if guests:
+                db.executemany('INSERT INTO meeting_guests (meeting_id,name,affiliation) VALUES (%s,%s,%s)',
+                               [(meeting_id, name, affiliation) for name, affiliation in guests])
+            from .notifications import meeting_event
+            meeting_event(db, meeting_id, 'published', '组会已发布', f'{title}，{start:%Y-%m-%d %H:%M}，{location}。')
+        warn_conflicts(warnings)
         flash('组会已发布，名单与材料要求已固定。', 'success')
         return redirect(url_for('meetings.detail', meeting_id=meeting_id))
-    return render_template('meeting_form.html', users=users)
+    from .directions import meeting_context
+    return page('meeting_form.html', users=users,**meeting_context())
 
 
 @bp.get('/meetings/<int:meeting_id>')
@@ -75,13 +113,21 @@ def create():
 def detail(meeting_id):
     meeting = get_meeting(meeting_id)
     db = get_db()
-    people = db.execute('''SELECT i.*,u.name,u.role FROM invitations i JOIN users u ON u.id=i.user_id
+    people = db.execute('''SELECT i.*,u.name,u.role,u.study_level,u.mentor_type,u.academic_title FROM invitations i JOIN users u ON u.id=i.user_id
         WHERE i.meeting_id=%s ORDER BY i.reporter DESC,u.id''', (meeting_id,)).fetchall()
+    from .mentorship import with_roles
+    people=with_roles(people)
     reports = db.execute('''SELECT r.*,u.name author_name FROM reports r JOIN users u ON u.id=r.author_id
         WHERE r.meeting_id=%s ORDER BY r.id''', (meeting_id,)).fetchall()
     own = next((r for r in reports if r['author_id'] == g.user['id']), None)
-    return render_template('meeting.html', meeting=meeting, people=people, reports=reports,
-                           own=own, materials=get_material_status(meeting_id))
+    materials = get_material_status(meeting_id)
+    if not can_manage_meeting(g.user['id'], meeting_id):
+        from .services import can_read_report
+        materials = [m for m in materials if m['user_id'] == g.user['id']]
+        reports = [r for r in reports if can_read_report(g.user, r)]
+    return page('meeting.html', meeting_conflicts=meeting_conflicts(meeting),meeting=meeting, people=people, reports=reports,
+                           own=own, materials=materials,
+                           guests=db.execute('SELECT id,name,affiliation FROM meeting_guests WHERE meeting_id=%s ORDER BY id', (meeting_id,)).fetchall())
 
 
 @bp.post('/meetings/<int:meeting_id>/end')
@@ -104,15 +150,21 @@ def end(meeting_id):
 @login_required
 def history():
     db = get_db()
-    students = db.execute("SELECT id,name FROM users WHERE role='student' ORDER BY id").fetchall()
-    selected = g.user['id']
-    if g.user['role'] == 'teacher':
-        try:
-            selected = int(request.args.get('student', students[0]['id'] if students else g.user['id']))
-        except ValueError:
-            abort(400, '请选择有效的学生。')
-        if selected not in {u['id'] for u in students} and selected != g.user['id']:
-            abort(404, '找不到该成员。')
+    from .mentorship import advisees,is_student_mentor
+    guiding = is_student_mentor(g.user)
+    if g.user['role']=='teacher':
+        students=db.execute("SELECT id,name FROM users WHERE role='student' ORDER BY id").fetchall()
+        default=students[0]['id'] if students else g.user['id']
+    elif guiding:
+        students=[dict(id=g.user['id'],name=g.user['name']+'（本人）')]+[dict(id=r['id'],name=r['name']) for r in advisees(g.user['id'])]
+        default=g.user['id']
+    else:
+        students=[];default=g.user['id']
+    try:selected=int(request.args.get('student',default))
+    except ValueError:abort(400,'请选择有效的学生。')
+    if selected!=g.user['id'] and selected not in {u['id'] for u in students}:
+        abort(403,'不能回查该学生的汇报。')
+    private_history=g.user['role']=='teacher' or selected==g.user['id']
     reports = db.execute('''SELECT r.*,m.title meeting_title,m.start_at,m.status,
         (SELECT COUNT(*) FROM comments c WHERE c.report_id=r.id) comment_count
         FROM reports r JOIN meetings m ON m.id=r.meeting_id
@@ -120,5 +172,10 @@ def history():
     tasks = db.execute('''SELECT t.*,r.meeting_id,m.title meeting_title FROM tasks t
         JOIN comments c ON c.id=t.comment_id JOIN reports r ON r.id=c.report_id
         JOIN meetings m ON m.id=r.meeting_id WHERE t.owner_id=%s ORDER BY t.due_date,t.id''',
-        (selected,)).fetchall()
-    return render_template('history.html', students=students, selected=selected, reports=reports, tasks=tasks)
+        (selected,)).fetchall() if private_history else []
+    if not private_history:
+        for report in reports: report['comment_count']=0
+    literature = db.execute('''SELECT l.*,r.title report_title,r.meeting_id,m.title meeting_title,m.start_at
+        FROM report_literature l JOIN reports r ON r.id=l.report_id JOIN meetings m ON m.id=r.meeting_id
+        WHERE r.author_id=%s ORDER BY m.start_at DESC,l.id''', (selected,)).fetchall()
+    return page('history.html', students=students, selected=selected, reports=reports, tasks=tasks, literature=literature,can_choose_students=g.user['role']=='teacher' or guiding,guidance_view=not private_history)

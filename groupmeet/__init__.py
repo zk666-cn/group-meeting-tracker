@@ -4,7 +4,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import click
-from flask import Flask, abort, g, render_template, request, session
+from flask import Flask, abort, flash, g, render_template, request, session
 
 from .db import close_db, get_db, init_db
 from .mysql_config import read_config
@@ -51,9 +51,18 @@ def create_app(config=None):
     def load_user_and_check_csrf():
         g.user = None
         if session.get('user_id'):
-            g.user = get_db().execute('SELECT * FROM users WHERE id=%s',
+            g.user = get_db().execute("SELECT * FROM users WHERE id=%s AND (account_status='active' OR (role='student' AND account_status='suspended'))",
                                       (session['user_id'],)).fetchone()
-        if request.method == 'POST':
+            if g.user is None or session.get('auth_version', 0) != g.user['auth_version']:
+                session.clear()
+                g.user = None
+            elif app.config.get('SIMULATION_IDENTITY'):
+                from .simulation_identity import matches_window, mismatch_message
+                if not matches_window(g.user):
+                    session.clear()
+                    g.user = None
+                    flash(mismatch_message(), 'error')
+        if request.method == 'POST' and not (app.config.get('SIMULATION_IDENTITY') and request.endpoint == 'simulation.login_exchange'):
             supplied = request.form.get('csrf_token', '')
             expected = session.get('csrf_token', '')
             if not expected or not hmac.compare_digest(supplied.encode('utf-8'), expected.encode('utf-8')):
@@ -98,11 +107,18 @@ def create_app(config=None):
     @app.errorhandler(413)
     def error_page(error):
         message = '上传内容过大，单个附件上限为 20 MiB。' if error.code == 413 else error.description
+        from .ui import is_vue, csrf
+        if is_vue():
+            return app.json.response(error=message, csrf_token=csrf()), error.code
         return render_template('error.html', code=error.code, message=message), error.code
 
-    from . import auth, meetings, reports, tasks
-    for module in (auth, meetings, reports, tasks):
+    from . import auth, meetings, reports, tasks, registration, students, discussion, affairs, planning, account, mentorship, research, directions, busy, notifications
+    from . import timetable
+    for module in (auth, meetings, reports, tasks, registration, students, discussion, affairs, planning, account, mentorship, research, directions, busy, notifications):
         app.register_blueprint(module.bp)
+
+    from .ui import install
+    install(app)
 
     @app.cli.command('init-db')
     def init_command():

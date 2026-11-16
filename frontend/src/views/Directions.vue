@@ -1,0 +1,23 @@
+<script setup>
+import {ref,computed} from 'vue'
+import {usePage,request,state,roleLabel} from '../api'
+import PageState from '../components/PageState.vue'
+const {data,loading,error}=usePage(),dialog=ref(null),editing=ref(null),selected=ref([]),search=ref(''),saving=ref(false),editError=ref('')
+const visibleMembers=computed(()=>(data.value?.members||[]).filter(u=>!search.value||u.name.includes(search.value)))
+function edit(row){editing.value=row?{...row}:{name:'',description:''};selected.value=[...(row?.member_ids||[])];search.value='';editError.value='';dialog.value.showModal()}
+async function save(){
+  if(saving.value||state.pending)return
+  saving.value=true;state.pending++;editError.value=''
+  try{
+    const body=new FormData();body.set('csrf_token',state.csrf);body.set('name',editing.value.name);body.set('description',editing.value.description);for(const id of selected.value)body.append('members',id)
+    const result=await request('/directions'+(editing.value.id?'/'+editing.value.id:''),{method:'POST',body,headers:{'X-Form-Submit':'fetch'}})
+    if(!result.redirect)throw Error('保存未完成。')
+    dialog.value.close();editing.value=null;state.revision++
+  }catch(e){editError.value=e.message}finally{saving.value=false;state.pending--}
+}
+</script>
+<template><PageState :loading="loading" :error="error"/><template v-if="data"><div class="page-heading"><h1>研究方向</h1><button v-if="data.can_manage" class="button" @click="edit()">新增研究方向</button></div><section class="card"><p class="muted">大导师面向全组，不绑定方向。按方向开组会时默认带入该方向成员，大导师按需邀请。</p><div class="table-wrap"><table><thead><tr><th>研究方向</th><th>说明</th><th>成员</th><th v-if="data.can_manage">操作</th></tr></thead><tbody><tr v-for="d in data.directions" :key="d.id"><td><strong>{{d.name}}</strong></td><td class="direction-description">{{d.description||'—'}}</td><td><details><summary>{{d.member_ids.length}}人 · 查看成员</summary><div class="direction-members"><span v-for="u in data.members.filter(u=>d.member_ids.includes(u.id))" :key="u.id">{{u.name}} · {{u.role==='teacher'?roleLabel(u):u.study_level}}</span></div></details></td><td v-if="data.can_manage"><button class="button secondary small" @click="edit(d)">编辑方向与成员</button></td></tr><tr v-if="!data.directions.length"><td :colspan="data.can_manage?4:3" class="empty">尚未设置研究方向。</td></tr></tbody></table></div></section></template>
+<dialog ref="dialog" class="direction-dialog" @cancel="saving && $event.preventDefault()"><form v-if="editing" class="form-stack" @submit.prevent="save"><div class="section-heading"><h2>{{editing.id?'编辑研究方向':'新增研究方向'}}</h2><button type="button" class="dialog-close" aria-label="关闭方向编辑" :disabled="saving" @click="dialog.close()">×</button></div><p v-if="editError" class="notice error" role="alert">{{editError}}</p><label>方向名称<input name="name" v-model="editing.name" required maxlength="80" :disabled="saving"></label><label>说明（选填）<textarea name="description" v-model="editing.description" maxlength="2000" rows="2" :disabled="saving"></textarea></label><div class="section-heading"><h3>固定成员 · 已选{{selected.length}}人</h3><input class="member-search" v-model="search" placeholder="按姓名查找" aria-label="查找方向成员"></div><p class="hint">每人设置一个主要研究方向。选择其他方向的成员会调整其归属，已有组会名单不变。</p><div class="member-selection"><label v-for="u in visibleMembers" :key="u.id" class="checkbox-line"><input type="checkbox" :value="u.id" v-model="selected" :disabled="saving">{{u.name}} · {{u.role==='teacher'?'教师小导师':u.study_level}}<small v-if="u.direction_id && u.direction_id!==editing.id">（{{data.directions.find(d=>d.id===u.direction_id)?.name}}）</small></label></div><div class="form-actions"><button type="button" class="button secondary" :disabled="saving" @click="dialog.close()">取消</button><button class="button" :disabled="saving">保存方向与成员</button></div></form></dialog></template>
+<style scoped>
+.direction-dialog{width:760px;max-width:calc(100% - 28px);max-height:calc(100vh - 32px);overflow:auto;padding:24px;border:1px solid var(--line);border-radius:4px;background:white;color:var(--ink)}.direction-dialog::backdrop{background:rgb(0 0 0 / .35)}.member-selection{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px;max-height:300px;overflow:auto;padding:8px 0}.member-selection label{font-size:13px}.member-selection small{color:var(--muted)}.member-search{max-width:180px}.direction-members{display:flex;flex-direction:column;gap:5px;margin-top:10px;font-size:12px}.direction-description{max-width:320px;white-space:pre-wrap;overflow-wrap:anywhere}.dialog-close{border:0;background:white;color:var(--muted);font-size:24px;cursor:pointer}
+</style>

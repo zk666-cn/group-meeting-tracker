@@ -25,7 +25,7 @@ def _clock(slot):
     return f'{slot // 2:02d}:{slot % 2 * 30:02d}'
 
 
-def recommend(ranges, duration_minutes, invited, required, availability):
+def recommend(ranges, duration_minutes, invited, required, availability, unavailable=None):
     if isinstance(duration_minutes, bool) or not isinstance(duration_minutes, int) or duration_minutes <= 0 or duration_minutes % 30:
         raise ValueError('会议时长必须为正的 30 分钟整数倍。')
     members = list(invited)
@@ -60,6 +60,7 @@ def recommend(ranges, duration_minutes, invited, required, availability):
             raise ValueError('已填写答卷必须按日期提供空闲时间格。')
         free[uid] = {date.fromisoformat(day).isoformat(): {_slot(t) for t in times}
                      for day, times in answer.items()}
+    blocked={uid:{date.fromisoformat(day).isoformat():{_slot(t) for t in times} for day,times in answer.items()} for uid,answer in (unavailable or {}).items() if uid in members}
     windows = []
     length = duration_minutes // 30
     for day, start, end in normalized:
@@ -71,7 +72,7 @@ def recommend(ranges, duration_minutes, invited, required, availability):
                 values.append(values[-1] + int(slot in day_free))
             prefix[uid] = values
         for offset in range(end - start - length + 1):
-            states = {uid: ('unfilled' if uid not in free else
+            states = {uid: ('conflict' if any(slot in blocked.get(uid,{}).get(day,set()) for slot in range(start+offset,start+offset+length)) else 'unfilled' if uid not in free else
                        ('available' if prefix[uid][offset + length] - prefix[uid][offset] == length else 'conflict'))
                       for uid in members}
             conflicts = [uid for uid in members if uid in must and states[uid] == 'conflict']

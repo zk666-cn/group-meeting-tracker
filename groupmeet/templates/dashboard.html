@@ -5,7 +5,7 @@
 {% for t in tasks %}{% if overdue(t) %}{% set counts.overdue = counts.overdue + 1 %}{% endif %}{% endfor %}
 <div class="page-heading">
   <div><h1>工作概览</h1></div>
-  <div class="heading-actions"><span class="current-date">{{ today }}</span>{% if g.user.role == 'teacher' or g.user.is_organizer %}<a class="button" href="{{ url_for('meetings.create') }}">登记组会</a>{% endif %}</div>
+  <div class="heading-actions"><span class="current-date">{{ today }}</span>{% if g.user.role == 'teacher' or g.user.study_level=='博士' %}<a class="button" href="{{ url_for('meetings.create') }}">登记组会</a>{% endif %}</div>
 </div>
 <div class="stats-grid">
   <div class="stat"><span>已发布组会</span><strong>{{ meetings|selectattr('status','equalto','published')|list|length }}<small>场</small></strong></div>
@@ -18,7 +18,7 @@
   <div class="table-wrap"><table class="data-table"><thead><tr><th>组会名称</th><th>会议时间</th><th>地点</th><th>负责人</th><th>状态</th><th class="align-right">操作</th></tr></thead><tbody>
   {% for m in meetings %}
   <tr><td class="title-cell"><a href="{{ url_for('meetings.detail', meeting_id=m.id) }}">{{ m.title }}</a><small>{{ '人工协调确认' if m.schedule_source=='manual' else '算法推荐' }}</small></td><td class="date-cell">{{ m.start_at[:10] }}<small>{{ m.start_at[11:16] }}—{{ m.end_at[11:16] }}</small></td><td>{{ m.location }}<small>{{ m.invited_count }} 人受邀</small></td><td>{{ m.organizer_name }}</td><td><span class="badge {{ m.status }}">{{ meeting_labels[m.status] }}</span></td><td class="align-right"><a class="text-link" href="{{ url_for('meetings.detail', meeting_id=m.id) }}">{{ '查看学生汇报' if g.user.role=='teacher' and m.status=='published' else ('查看 / 提交汇报' if m.status=='published' else '查看记录') }}</a></td></tr>
-  {% else %}<tr><td colspan="6" class="empty">暂无组会记录。老师或有组织权限的学生可登记组会。</td></tr>{% endfor %}
+  {% else %}<tr><td colspan="6" class="empty">暂无组会记录。教师或博士生可发布组会。</td></tr>{% endfor %}
   </tbody></table></div>
 </section>
 <section class="card data-panel" id="followups">

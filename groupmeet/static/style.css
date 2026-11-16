@@ -346,7 +346,7 @@ h1 { font-size: 22px; }
 .stat { padding: 13px 20px; }
 .stat strong { font-size: 27px; margin-bottom: 0; }
 .data-table td { font-size: 13px; }
-.meeting-meta { margin: -8px 0 22px; color: var(--muted); font-size: 12px; }
+.meeting-meta { margin: 0 0 22px; color: var(--muted); font-size: 12px; }
 .origin { margin: 20px 0; padding: 14px; }
 .auth-page { padding-top: 0; }
 .auth-page .container { min-height: 100vh; padding: 32px 20px; }

@@ -1,0 +1,1 @@
+{% extends 'base.html' %}{% block content %}<h1>组内导师</h1>{% for mentor in mentors %}<p>{{mentor.name}} · {{(mentor.academic_title or '职称待填写') if mentor.role=='teacher' else '博士生小导师'}}</p>{% endfor %}{% endblock %}

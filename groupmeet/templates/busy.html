@@ -1,0 +1,1 @@
+{% extends 'base.html' %}{% block content %}<h1>我的日程</h1>{% for row in records %}<p>{{row.title}} · {{row.start_at}}—{{row.end_at}}</p>{% endfor %}{% endblock %}

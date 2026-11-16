@@ -26,9 +26,11 @@ def write_json(path, value):
 
 
 def start_server(executable, init_file=None):
+    temporary = MYSQL / 'tmp'
+    temporary.mkdir(parents=True, exist_ok=True)
     args = [str(executable), '--no-defaults',
             '--basedir=' + executable.parent.parent.as_posix(),
-            '--datadir=' + DATA.as_posix(), '--port=' + str(PORT),
+            '--datadir=' + DATA.as_posix(), '--tmpdir=' + temporary.as_posix(), '--port=' + str(PORT),
             '--bind-address=127.0.0.1', '--character-set-server=utf8mb4',
             '--collation-server=utf8mb4_unicode_ci', '--explicit-defaults-for-timestamp',
             '--innodb-buffer-pool-size=64M', '--innodb-log-file-size=16M',

@@ -1,24 +1,36 @@
 from flask import abort
 
-from . import today
+from . import today, now
 from .db import get_db
 
 
 def get_meeting(meeting_id):
     meeting = get_db().execute(
-        'SELECT m.*,u.name organizer_name FROM meetings m JOIN users u ON u.id=m.organizer_id WHERE m.id=%s',
+        'SELECT m.*,u.name organizer_name,d.name direction_name FROM meetings m JOIN users u ON u.id=m.organizer_id LEFT JOIN research_directions d ON d.id=m.direction_id WHERE m.id=%s',
         (meeting_id,)).fetchone()
     if meeting is None:
         abort(404, '找不到这场组会。')
-    return meeting
+    meeting['phase'] = meeting_phase(meeting)
+    from .directions import grouped
+    return grouped(meeting)
+
+
+def meeting_phase(meeting):
+    if meeting['status'] != 'published':
+        return meeting['status']
+    stamp = now()
+    if stamp < meeting['start_at']:
+        return 'before'
+    return 'during' if stamp < meeting['end_at'] else 'awaiting_end'
 
 
 def can_manage_meeting(user_id, meeting_id):
     """Only meeting administration; never grants approval or private-file access."""
     user = get_db().execute('SELECT * FROM users WHERE id=%s', (user_id,)).fetchone()
     meeting = get_meeting(meeting_id)
+    from .mentorship import can_organize
     return bool(user and (user['role'] == 'teacher' or
-                          (user['is_organizer'] and meeting['organizer_id'] == user_id)))
+                          (can_organize(user) and meeting['organizer_id'] == user_id)))
 
 
 def get_material_status(meeting_id):
@@ -33,8 +45,16 @@ def get_material_status(meeting_id):
                  (['PPT'] if row['ppt_required'] and not row['has_ppt'] else [])) for row in rows]
 
 
+def validate_meeting_times(start, end):
+    if start.date() != end.date():
+        abort(400, '组会须在同一天内举行，多天活动请分场登记。')
+    if (end-start).total_seconds() > 8*60*60:
+        abort(400, '单场组会最长8小时，请检查结束时间。')
+
+
 def can_read_report(user, report):
-    return bool(user['role'] == 'teacher' or user['id'] == report['author_id'] or report['shared'])
+    from .mentorship import can_guide
+    return bool(user['role'] == 'teacher' or user['id'] == report['author_id'] or report['shared'] or can_guide(user['id'], report['author_id']))
 
 
 def get_report(report_id):

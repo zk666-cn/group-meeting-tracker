@@ -1,0 +1,10 @@
+<script setup>
+import {computed,watch} from 'vue'
+const props=defineProps({modelValue:Object,catalog:Object,disabled:Boolean})
+const emit=defineEmits(['update:modelValue'])
+const set=(key,value)=>emit('update:modelValue',{...props.modelValue,[key]:value})
+const majors=computed(()=>props.catalog?.majors[props.modelValue.college]?.[props.modelValue.study_level]?.[props.modelValue.degree_type||'']||[])
+const fields=computed(()=>props.catalog?.fields[props.modelValue.college]?.[props.modelValue.study_level]?.[props.modelValue.major]||[])
+watch(()=>props.modelValue.study_level,(value,old)=>{if(value!==old)emit('update:modelValue',{...props.modelValue,degree_type:'',major:'',major_field:''})})
+</script>
+<template><div class="form-grid"><label>所在学院<input name="college" :value="modelValue.college||''" @input="set('college',$event.target.value)" list="college-options" maxlength="120" :disabled="disabled" placeholder="选择学院或填写实际名称"><datalist id="college-options"><option v-for="c in catalog?.colleges||[]" :key="c" :value="c"/></datalist></label><label v-if="modelValue.study_level!=='本科生'">学位类型<select name="degree_type" :value="modelValue.degree_type||''" @change="set('degree_type',$event.target.value)" :required="!!modelValue.major" :disabled="disabled"><option value="">待完善</option><option value="academic">{{modelValue.study_level==='博士'?'学术学位（学博）':'学术学位（学硕）'}}</option><option value="professional">{{modelValue.study_level==='博士'?'专业学位（专博）':'专业学位（专硕）'}}</option></select></label><label>专业<input name="major" :value="modelValue.major||''" @input="set('major',$event.target.value)" list="major-options" maxlength="120" :disabled="disabled" placeholder="选择专业或按实际培养方案填写"><datalist id="major-options"><option v-for="m in majors" :key="m" :value="m"/></datalist></label><label>专业领域（选填）<input name="major_field" :value="modelValue.major_field||''" @input="set('major_field',$event.target.value)" list="major-field-options" maxlength="120" :disabled="disabled" placeholder="如电子信息下的大数据技术与工程"><datalist id="major-field-options"><option v-for="f in fields" :key="f" :value="f"/></datalist></label></div></template>

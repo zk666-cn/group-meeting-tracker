@@ -1,12 +1,13 @@
-{% extends 'base.html' %}{% block title %}学生注册{% endblock %}
+{% extends 'base.html' %}{% block title %}导师注册{% endblock %}
 {% block content %}
 <div class="login-layout register-layout">
   <section class="login-card register-card">
     <img class="auth-university-logo" src="{{ url_for('static', filename='images/gzu-logo-red.png') }}" alt="贵州大学" width="110" height="100">
-    <h2>学生注册</h2><p class="muted">新账号为普通学生。</p>
+    <h2>{{ '初始化课题组' if needs_setup else '导师注册' }}</h2><p class="muted">学生账号由导师导入；导师注册需要本课题组导师加入码。</p>
     {% if error %}<div class="notice error registration-error" role="alert">{{ error }}</div>{% endif %}
     <form method="post" data-native class="form-stack">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      {% if needs_setup %}<input type="hidden" name="setup" value="yes"><label>课题组名称<input name="group_name" required maxlength="80"></label>{% else %}<label>导师加入码<input name="join_code" required maxlength="64" autocomplete="off"></label>{% endif %}
       <label>账号<input name="username" autocomplete="username" required minlength="3" maxlength="32" pattern="[A-Za-z0-9_]{3,32}" value="{{ request.form.get('username', '') }}" placeholder="3—32位英文字母、数字或下划线" aria-describedby="username-help"><small id="username-help">账号区分大小写，请记住填写的账号。</small></label>
       <label>姓名<input name="name" autocomplete="name" required maxlength="80" value="{{ request.form.get('name', '') }}" placeholder="请输入姓名"></label>
       <label>密码<input name="password" type="password" autocomplete="new-password" required minlength="8" maxlength="128" placeholder="请输入8—128位密码"></label>
