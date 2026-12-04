@@ -98,7 +98,11 @@ def write_round(db,mid,cfg):
     ranges,duration,deadline,invited,required,reporters,ppt=cfg
     from .directions import audience
     grouping=audience(invited,required,get_meeting(mid))
+    from .recording import choose_recorder
+    meeting=get_meeting(mid)
+    recorder_id=choose_recorder(set(invited),meeting['organizer_id'],meeting['recorder_id'])
     db.execute('UPDATE meetings SET direction_id=%s,meeting_type=%s,direction_ids_json=%s WHERE id=%s',(grouping['direction_id'],grouping['meeting_type'],grouping['direction_ids_json'],mid))
+    db.execute('UPDATE meetings SET recorder_id=%s WHERE id=%s',(recorder_id,mid))
     db.execute('DELETE FROM invitations WHERE meeting_id=%s',(mid,))
     db.executemany('INSERT INTO invitations (meeting_id,user_id,required,reporter,ppt_required) VALUES (%s,%s,%s,%s,%s)',[(mid,u,int(u in required),int(u in reporters),int(u in ppt)) for u in invited])
     db.execute('INSERT INTO availability_rounds (meeting_id,ranges_json,duration_minutes,deadline,created_at) VALUES (%s,%s,%s,%s,%s)',(mid,json.dumps(ranges),duration,deadline,now()))
@@ -108,7 +112,7 @@ def write_round(db,mid,cfg):
 @login_required
 def create():
     from .mentorship import can_organize
-    if not can_organize(g.user): abort(403,'只有教师和博士生可以发起排期。')
+    if not can_organize(g.user): abort(403,'只有教师、在组博士和获授权的在组硕士可以发起排期。')
     if request.method=='POST':
         title=required_text('title','组会名称',120);location=required_text('location','地点',120);cfg=config()
         names,affiliations=request.form.getlist('guest_name'),request.form.getlist('guest_affiliation')
@@ -124,6 +128,8 @@ def create():
         from .directions import audience
         grouping=audience(cfg[3],cfg[4])
         with schedule_transaction() as db:
+            if not can_organize(db.execute('SELECT * FROM users WHERE id=%s',(g.user['id'],)).fetchone()):
+                abort(403,'当前账号已无组织权限。')
             mid=db.execute("INSERT INTO meetings (title,location,organizer_id,status,start_at,end_at,created_at,direction_id) VALUES (%s,%s,%s,'collecting',%s,%s,%s,%s)",(title,location,g.user['id'],start,end,now(),grouping['direction_id'])).lastrowid
             write_round(db,mid,cfg)
             if guests: db.executemany('INSERT INTO meeting_guests (meeting_id,name,affiliation) VALUES (%s,%s,%s)',[(mid,n,a) for n,a in guests])
@@ -202,6 +208,8 @@ def publish(meeting_id):
         warnings=check_conflicts([p['user_id'] for p in people],[p['user_id'] for p in people if p['required']],start,end,meeting_id)
         db.execute("UPDATE meetings SET start_at=%s,end_at=%s,status='published',schedule_source='scheduled' WHERE id=%s",(start,end,meeting_id))
         from .notifications import meeting_event
+        from .agenda import publish as publish_agenda
+        publish_agenda(db,meeting_id)
         meeting_event(db, meeting_id, 'published', '组会已发布', f'{meeting["title"]}：{start[:16].replace("T", " ")}。')
     warn_conflicts(warnings)
     flash('正式候选已复核并发布，名单与材料要求已固定。','success')
@@ -231,6 +239,8 @@ def manual(meeting_id):
         db.execute("INSERT INTO meeting_audit (meeting_id,kind,old_json,new_json,reason,operator_id,created_at) VALUES (%s,'manual_publish',%s,%s,%s,%s,%s)",(meeting_id,json.dumps(old,ensure_ascii=False),json.dumps(new,ensure_ascii=False),reason,g.user['id'],now()))
         db.execute("UPDATE meetings SET start_at=%s,end_at=%s,status='published',schedule_source='manual' WHERE id=%s",(start,end,meeting_id))
         from .notifications import meeting_event
+        from .agenda import publish as publish_agenda
+        publish_agenda(db,meeting_id)
         meeting_event(db, meeting_id, 'published', '组会已发布', f'{meeting["title"]}：{start[:16].replace("T", " ")}。')
     warn_conflicts(warnings)
     flash('线下协调时间已作为人工确认安排发布。','success')

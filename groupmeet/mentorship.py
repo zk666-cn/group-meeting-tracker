@@ -39,7 +39,7 @@ def with_roles(rows):
 
 
 def can_organize(user):
-    return user.get('account_status','active')=='active' and (user['role']=='teacher' or (user['role']=='student' and user.get('study_level')=='博士'))
+    return user.get('account_status','active')=='active' and (user['role']=='teacher' or (user['role']=='student' and (user.get('study_level')=='博士' or (user.get('study_level')=='硕士' and user.get('master_organizer')))))
 
 
 def candidates():

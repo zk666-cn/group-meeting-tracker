@@ -6,18 +6,14 @@ from . import now
 from .auth import login_required
 from .db import get_db, transaction
 from .files import prepare_upload, store_attachment
-from .services import get_report, get_task, required_text
+from .services import get_meeting, get_report, get_task, meeting_has_started, required_text
 
 from .ui import page
 
 bp = Blueprint('tasks', __name__)
 
 
-@bp.post('/reports/<int:report_id>/comments')
-@login_required
-def comment(report_id):
-    if g.user['role'] != 'teacher':
-        abort(403, '只有老师可以点评和布置事项。')
+def comment_fields():
     body = required_text('body', '点评内容')
     title = request.form.get('task_title', '').strip()
     requirement = request.form.get('requirement', '').strip()
@@ -29,21 +25,37 @@ def comment(report_id):
             due = date.fromisoformat(due).isoformat()
         except ValueError:
             abort(400, '请填写有效的截止日期。')
+    return body, title, requirement, due or None
+
+
+def save_comment(db, report, teacher_id, body, title='', requirement='', due=None):
+    """Called under the meeting lock by the teacher or a teacher's confirmation."""
+    comment_id = db.execute('''INSERT INTO comments
+        (report_id,teacher_id,body,after_archive,created_at) VALUES (%s,%s,%s,%s,%s)''',
+        (report['id'], teacher_id, body, int(report['meeting_status'] == 'archived'), now())).lastrowid
+    task_id = None
+    if title:
+        task_id = db.execute('''INSERT INTO tasks (comment_id,owner_id,title,requirement,due_date,created_at)
+            VALUES (%s,%s,%s,%s,%s,%s)''', (comment_id, report['author_id'], title, requirement, due, now())).lastrowid
+    from .notifications import send
+    send(db, [report['author_id']], f'comment:{comment_id}', '收到教师点评', '教师已对你的汇报添加点评。', f"/reports/{report['id']}")
+    if task_id:
+        send(db, [report['author_id']], f'task:{task_id}:assigned', '收到跟进事项', f'{title}，截止日期：{due}。', f'/tasks/{task_id}')
+    return comment_id
+
+
+@bp.post('/reports/<int:report_id>/comments')
+@login_required
+def comment(report_id):
+    if g.user['role'] != 'teacher':
+        abort(403, '只有老师可以点评和布置事项。')
+    fields = comment_fields()
     with transaction(('meetings', get_report(report_id)['meeting_id'])) as db:
         report = get_report(report_id)
-        if report['meeting_status'] not in {'ended', 'archived'}:
-            abort(409, '请在组会结束或归档后点评。')
-        comment_id = db.execute('''INSERT INTO comments
-            (report_id,teacher_id,body,after_archive,created_at) VALUES (%s,%s,%s,%s,%s)''',
-            (report_id, g.user['id'], body, int(report['meeting_status'] == 'archived'), now())).lastrowid
-        if title:
-            task_id = db.execute('''INSERT INTO tasks (comment_id,owner_id,title,requirement,due_date,created_at)
-                VALUES (%s,%s,%s,%s,%s,%s)''', (comment_id, report['author_id'], title, requirement, due, now())).lastrowid
-        from .notifications import send
-        send(db, [report['author_id']], f'comment:{comment_id}', '收到教师点评', '教师已对你的汇报添加点评。', f'/reports/{report_id}')
-        if title:
-            send(db, [report['author_id']], f'task:{task_id}:assigned', '收到跟进事项', f'{title}，截止日期：{due}。', f'/tasks/{task_id}')
-    flash('点评已保存。' + ('事项已派发给汇报人。' if title else ''), 'success')
+        if not meeting_has_started(get_meeting(report['meeting_id'])):
+            abort(409, '会议尚未开始，开始后即可记录点评和布置事项。')
+        save_comment(db, report, g.user['id'], *fields)
+    flash('点评已保存。' + ('事项已派发给汇报人。' if fields[1] else ''), 'success')
     return redirect(url_for('reports.detail', report_id=report_id))
 
 
@@ -51,18 +63,14 @@ def comment(report_id):
 @login_required
 def detail(task_id):
     task = get_task(task_id, g.user)
-    updates = get_db().execute('''SELECT x.*,u.name author_name,a.id attachment_id,a.original_name,
-        r.title related_report_title,r.meeting_id related_meeting_id
+    updates = get_db().execute('''SELECT x.id,x.task_id,x.author_id,x.kind,x.body,x.submission_id,x.created_at,u.name author_name,a.id attachment_id,a.original_name
         FROM task_updates x JOIN users u ON u.id=x.author_id
         LEFT JOIN attachments a ON a.update_id=x.id
-        LEFT JOIN reports r ON r.id=x.related_report_id WHERE x.task_id=%s ORDER BY x.id DESC''',
+        WHERE x.task_id=%s ORDER BY x.id DESC''',
         (task_id,)).fetchall()
     latest_submission = next((x for x in updates if x['kind'] == 'submit'), None)
-    related = get_db().execute('''SELECT r.id,r.title,m.title meeting_title FROM reports r
-        JOIN meetings m ON m.id=r.meeting_id WHERE r.author_id=%s AND m.start_at>%s
-        ORDER BY m.start_at DESC''', (task['owner_id'], task['origin_start'])).fetchall()
     return page('task.html', task=task, updates=updates,
-                           latest_submission=latest_submission, related=related)
+                           latest_submission=latest_submission)
 
 
 @bp.post('/tasks/<int:task_id>/updates')
@@ -82,20 +90,11 @@ def update(task_id):
             expected = 'pending' if action == 'start' else 'active'
             if task['status'] != expected:
                 abort(409, '事项状态已改变，请刷新页面后再操作。')
-            related = request.form.get('related_report_id', '') if action == 'submit' else ''
-            related_id = None
-            if related:
-                try:
-                    related_id = int(related)
-                except ValueError:
-                    abort(400, '请选择有效的后续汇报。')
-                report = get_report(related_id)
-                origin = get_report(task['report_id'])
-                if report['author_id'] != task['owner_id'] or report['meeting_start'] <= origin['meeting_start']:
-                    abort(400, '只能关联本人在后续组会中的汇报。')
+            if request.form.get('related_report_id'):
+                abort(400, '事项结果请直接提交，现已取消关联后续汇报。')
             update_id = db.execute('''INSERT INTO task_updates
-                (task_id,author_id,kind,body,related_report_id,created_at) VALUES (%s,%s,%s,%s,%s,%s)''',
-                (task_id, g.user['id'], action, body, related_id, now())).lastrowid
+                (task_id,author_id,kind,body,created_at) VALUES (%s,%s,%s,%s,%s)''',
+                (task_id, g.user['id'], action, body, now())).lastrowid
             if prepared:
                 stored_path = store_attachment(db, prepared, update_id=update_id)
             new_status = 'review' if action == 'submit' else 'active'

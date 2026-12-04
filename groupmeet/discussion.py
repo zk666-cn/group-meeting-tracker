@@ -10,6 +10,13 @@ bp = Blueprint('discussion', __name__)
 
 
 def can_record_expert(report):
+    from .recording import is_recorder
+    from .services import get_meeting, meeting_has_started
+    meeting = get_meeting(report['meeting_id'])
+    if is_recorder(meeting) and meeting_has_started(meeting) and meeting['status']!='archived':
+        return True
+    if meeting['status']=='cancelled':
+        return False
     return can_manage_meeting(g.user['id'], report['meeting_id']) and can_read_report(g.user, report)
 
 
@@ -26,7 +33,7 @@ def context(report):
     guests = get_db().execute('SELECT id,name,affiliation FROM meeting_guests WHERE meeting_id=%s ORDER BY id',
                               (report['meeting_id'],)).fetchall() if record else []
     return dict(feedback=feedback, guests=guests, can_record_expert=record,is_advisor=is_advisor,
-                can_suggest=g.user['role'] == 'student' and g.user['id'] != report['author_id'])
+                can_suggest=report['meeting_status']!='cancelled' and g.user['role'] == 'student' and g.user['id'] != report['author_id'])
 
 
 @bp.post('/reports/<int:report_id>/feedback')
@@ -36,7 +43,9 @@ def add(report_id):
     kind = request.form.get('kind')
     with transaction(('meetings', get_report(report_id)['meeting_id'])) as db:
         report = get_report(report_id)
-        if not can_read_report(g.user, report):
+        if report['meeting_status']=='cancelled':
+            abort(409,'会议已取消，现有交流记录仅供查阅。')
+        if kind != 'expert' and not can_read_report(g.user, report):
             abort(403, '不能访问未共享的汇报，也不能向该汇报提交建议。')
         guest_id = None
         if kind == 'peer':
@@ -44,7 +53,7 @@ def add(report_id):
                 abort(403, '交流建议由其他组内学生提出。')
         elif kind == 'expert':
             if not can_record_expert(report):
-                abort(403, '专家意见仅由导师或本场组织者代录。')
+                abort(403, '只有有权办理的教师、负责人或本场记录人可以代录专家意见。')
             try:
                 guest_id = int(request.form.get('guest_id', ''))
             except ValueError:
@@ -58,4 +67,8 @@ def add(report_id):
         db.execute('INSERT INTO report_feedback (report_id,author_id,kind,guest_id,body,created_at) VALUES (%s,%s,%s,%s,%s,%s)',
                    (report_id, g.user['id'], kind, guest_id, body, now()))
     flash('交流建议已保存。' if kind == 'peer' else '专家意见已代录，来源与记录人已保留。', 'success')
+    if not can_read_report(g.user, report):
+        return redirect(f'/meetings/{report["meeting_id"]}/affairs')
+    if request.form.get('from_affairs') == 'yes':
+        return redirect(f'/meetings/{report["meeting_id"]}/affairs')
     return redirect(url_for('reports.detail', report_id=report_id))

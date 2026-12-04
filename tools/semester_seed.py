@@ -124,7 +124,7 @@ def seed_semester(anchor=None):
     base=datetime.fromisoformat(anchor or now()).replace(hour=0,minute=0,second=0,microsecond=0)
     ay=base.year-int(base.month<9)
     folder=Path(current_app.config['UPLOAD_FOLDER']).resolve();folder.mkdir(parents=True,exist_ok=True)
-    created=[];cases={};students=[];teachers=[];reports=[];task_rows=[]
+    created=[];cases={};students=[];teachers=[];reports=[]
     def add(table,**row):
         return db.execute('INSERT INTO '+table+' ('+','.join(row)+') VALUES ('+','.join(['%s']*len(row))+')',tuple(row.values())).lastrowid
     def file(content,ext,original,at,**links):
@@ -213,7 +213,6 @@ def seed_semester(anchor=None):
                     cid=add('comments',report_id=rid,teacher_id=guide,body='对照设置基本完整。请补充样本分布与失败案例，结果中注明数据版本，下次组会回查。',after_archive=0,created_at=stamp(at+timedelta(hours=1,minutes=40)))
                     tid=add('tasks',comment_id=cid,owner_id=s['id'],title=f'第{index+1}轮：补充{topic[:8]}记录',requirement='提交参数表、结果对比和结论，附结果文件；教师确认后才算完成。',due_date=(at+timedelta(days=5)).date().isoformat(),status='done' if index<75 else ['review','active','pending','done'][j],created_at=stamp(at+timedelta(hours=2)))
                     status='done' if index<75 else ['review','active','pending','done'][j]
-                    task_rows.append((tid,s,at,status))
                     if status!='pending':update(tid,s['id'],'start',at+timedelta(hours=3),'已开始核对样本和参数。')
                     if status in {'done','review'}:
                         first=update(tid,s['id'],'submit',at+timedelta(hours=6),'提交第一版对照结果，请老师核对。')
@@ -274,17 +273,6 @@ def seed_semester(anchor=None):
                 at=(base-timedelta(days=days)).replace(hour=10)
                 compact_archive('全组大组会 · 阶段回顾',at,None,teachers+[s['id'] for s in active],
                                 [masters[0]['id'],masters[1]['id'],doctors[0]['id'],next(s['id'] for s in active if s['level']=='本科生')],1,ppt=True,kind='all')
-            # Link submissions to later reports only once those reports exist in the historical timeline.
-            linked=0
-            for tid,s,at,status in task_rows:
-                later=next((r for r in reports if r[1]['id']==s['id'] and r[2]>at),None)
-                submissions=db.execute("SELECT id FROM task_updates WHERE task_id=%s AND kind='submit'",(tid,)).fetchall()
-                if linked<12 and status=='done' and later and len(submissions)==1:
-                    submitted_at=later[2]-timedelta(hours=12)
-                    db.execute("UPDATE task_updates SET related_report_id=%s,body=%s,created_at=%s WHERE id=%s",(later[0],'提交对照结果，并关联本人后续组会汇报用于回查。',stamp(submitted_at),submissions[0]['id']))
-                    db.execute("UPDATE attachments SET created_at=%s WHERE update_id=%s",(stamp(submitted_at),submissions[0]['id']))
-                    db.execute("UPDATE task_updates SET created_at=%s WHERE task_id=%s AND kind='approve'",(stamp(later[2]+timedelta(hours=2)),tid))
-                    linked+=1
             for offset,label in [(2,'论文初稿讨论'),(5,'专家交流与成果进展'),(9,'本科生阶段汇报')]:
                 at=(base+timedelta(days=offset)).replace(hour=14)
                 did=direction_ids[{2:0,5:1,9:2}[offset]]
@@ -343,6 +331,31 @@ def seed_semester(anchor=None):
             busy_examples(base)
             from groupmeet.notifications import meeting_event
             meeting_event(db, cases['all_group'], 'published', '组会已发布', '全组大组会：请查看安排并准备汇报材料。')
+        db.execute("""UPDATE meetings m JOIN users u ON u.id=m.organizer_id
+            JOIN invitations i ON i.meeting_id=m.id AND i.user_id=u.id
+            SET m.recorder_id=u.id WHERE m.status!='archived' AND u.role='student'
+            AND u.study_level='博士' AND u.account_status='active'""")
+        # Include confirmed student-recorded guidance in freshly generated fictional history.
+        examples=db.execute("""SELECT c.*,r.meeting_id,m.organizer_id FROM comments c
+            JOIN reports r ON r.id=c.report_id JOIN meetings m ON m.id=r.meeting_id
+            JOIN users u ON u.id=m.organizer_id
+            JOIN invitations i ON i.meeting_id=m.id AND i.user_id=c.teacher_id
+            WHERE m.status='archived' AND u.role='student' AND u.study_level='博士'
+            AND c.after_archive=0 ORDER BY c.id LIMIT 2""").fetchall()
+        for example in examples:
+            task=db.execute('SELECT title,requirement,due_date FROM tasks WHERE comment_id=%s ORDER BY id LIMIT 1',(example['id'],)).fetchone()
+            recorded=stamp(datetime.fromisoformat(example['created_at'])-timedelta(minutes=5))
+            history=[dict(action='submit',version=1,operator_id=example['organizer_id'],at=recorded,
+                          teacher_id=example['teacher_id'],body=example['body'],task_title=task['title'] if task else '',
+                          requirement=task['requirement'] if task else '',due_date=task['due_date'] if task else None),
+                     dict(action='confirm',version=1,operator_id=example['teacher_id'],at=example['created_at'],review_note='')]
+            add('recorded_guidance',meeting_id=example['meeting_id'],report_id=example['report_id'],
+                teacher_id=example['teacher_id'],recorded_by=example['organizer_id'],body=example['body'],
+                task_title=task['title'] if task else '',requirement=task['requirement'] if task else '',
+                due_date=task['due_date'] if task else None,status='confirmed',version=1,review_note='',
+                comment_id=example['id'],created_at=recorded,updated_at=example['created_at'],
+                confirmed_at=example['created_at'],history_json=dump(history))
+            db.execute('UPDATE meetings SET recorder_id=%s WHERE id=%s',(example['organizer_id'],example['meeting_id']))
         counts={r['TABLE_NAME']:db.execute('SELECT COUNT(*) FROM `'+r['TABLE_NAME']+'`').fetchone()[0] for r in db.execute('SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA=%s',(name,))}
         return dict(name='孔子课题组（虚构半年模拟）',anchor=base.date().isoformat(),history_start=(base-timedelta(days=177)).date().isoformat(),counts=counts,cases=cases,
                     logins=[dict(name='孔子',username='kongzi',role='大导师',password='Demo12345!'),dict(name='颜回',username='yanhui',role='教师小导师',password='Demo12345!'),dict(name=doctors[0]['name'],username=doctors[0]['username'],role='博士生小导师',password='123456'),dict(name=masters[0]['name'],username=masters[0]['username'],role='硕士',password='123456'),dict(name=masters[1]['name'],username=masters[1]['username'],role='普通硕士',password='123456'),dict(name=next(s for s in active if s['level']=='本科生')['name'],username=next(s for s in active if s['level']=='本科生')['username'],role='本科生',password='123456')])

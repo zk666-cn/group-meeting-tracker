@@ -34,7 +34,10 @@ def dashboard():
     meetings=[grouped(m) for m in meetings]
     tasks=[grouped(t) for t in tasks]
     from .overview import teacher_summary
-    return page('dashboard.html', meetings=meetings, tasks=tasks,directions=choices(), summary=teacher_summary() if g.user['role']=='teacher' else None)
+    from .weekly import context as weekly_context
+    from .mentorship import can_organize
+    weekly_templates = weekly_context() if can_organize(g.user) else []
+    return page('dashboard.html', meetings=meetings, tasks=tasks,directions=choices(), weekly_templates=weekly_templates, summary=teacher_summary() if g.user['role']=='teacher' else None)
 
 
 @bp.route('/meetings/new', methods=['GET', 'POST'])
@@ -42,7 +45,7 @@ def dashboard():
 def create():
     from .mentorship import can_organize
     if not can_organize(g.user):
-        abort(403, '只有教师和博士生可以发布组会。')
+        abort(403, '只有教师、在组博士和获授权的在组硕士可以发布组会。')
     users = get_db().execute("SELECT id,name,role,study_level,direction_id,mentor_type,academic_title FROM users WHERE account_status='active' ORDER BY role,id").fetchall()
     from .mentorship import with_roles
     users=with_roles(users)
@@ -84,8 +87,17 @@ def create():
             guests.append((name, affiliation))
         from .directions import audience
         with schedule_transaction() as db:
+            if not can_organize(db.execute('SELECT * FROM users WHERE id=%s',(g.user['id'],)).fetchone()):
+                abort(403,'当前账号已无组织权限。')
             if not invited<={u['id'] for u in db.execute("SELECT id FROM users WHERE account_status='active'")}:abort(409,'成员状态已变化，请刷新名单。')
             grouping=audience(invited,required)
+            from .recording import choose_recorder
+            recorder_id=choose_recorder(invited,g.user['id'])
+            if request.form.get('weekly') == 'yes':
+                from .weekly import save
+                save(db,title,location,start,end,grouping,invited,required,reporters,ppt,recorder_id,guests)
+                flash('固定周会已保存，系统将在到期时检查并发布。','success')
+                return redirect('/meetings')
             warnings=check_conflicts(invited,required,start.isoformat(timespec='seconds'),end.isoformat(timespec='seconds'))
             meeting_id = db.execute('''INSERT INTO meetings
                 (title,location,organizer_id,status,start_at,end_at,created_at,direction_id,meeting_type,direction_ids_json)
@@ -96,10 +108,13 @@ def create():
                 (meeting_id,user_id,required,reporter,ppt_required) VALUES (%s,%s,%s,%s,%s)''',
                 [(meeting_id, uid, int(uid in required), int(uid in reporters), int(uid in ppt))
                  for uid in sorted(invited)])
+            db.execute('UPDATE meetings SET recorder_id=%s WHERE id=%s', (recorder_id, meeting_id))
             if guests:
                 db.executemany('INSERT INTO meeting_guests (meeting_id,name,affiliation) VALUES (%s,%s,%s)',
                                [(meeting_id, name, affiliation) for name, affiliation in guests])
             from .notifications import meeting_event
+            from .agenda import publish as publish_agenda
+            publish_agenda(db,meeting_id)
             meeting_event(db, meeting_id, 'published', '组会已发布', f'{title}，{start:%Y-%m-%d %H:%M}，{location}。')
         warn_conflicts(warnings)
         flash('组会已发布，名单与材料要求已固定。', 'success')
@@ -113,7 +128,7 @@ def create():
 def detail(meeting_id):
     meeting = get_meeting(meeting_id)
     db = get_db()
-    people = db.execute('''SELECT i.*,u.name,u.role,u.study_level,u.mentor_type,u.academic_title FROM invitations i JOIN users u ON u.id=i.user_id
+    people = db.execute('''SELECT i.*,u.name,u.role,u.study_level,u.account_status,u.mentor_type,u.academic_title FROM invitations i JOIN users u ON u.id=i.user_id
         WHERE i.meeting_id=%s ORDER BY i.reporter DESC,u.id''', (meeting_id,)).fetchall()
     from .mentorship import with_roles
     people=with_roles(people)
@@ -125,7 +140,9 @@ def detail(meeting_id):
         from .services import can_read_report
         materials = [m for m in materials if m['user_id'] == g.user['id']]
         reports = [r for r in reports if can_read_report(g.user, r)]
-    return page('meeting.html', meeting_conflicts=meeting_conflicts(meeting),meeting=meeting, people=people, reports=reports,
+    from .agenda import context as agenda_context
+    agenda=agenda_context(meeting,can_manage_meeting(g.user['id'],meeting_id),people)
+    return page('meeting.html',agenda=agenda, meeting_conflicts=meeting_conflicts(meeting),meeting=meeting, people=people, reports=reports,
                            own=own, materials=materials,
                            guests=db.execute('SELECT id,name,affiliation FROM meeting_guests WHERE meeting_id=%s ORDER BY id', (meeting_id,)).fetchall())
 
@@ -142,7 +159,7 @@ def end(meeting_id):
         if meeting['end_at'] > now():
             abort(409, '会议时间尚未结束，请在会后办理。')
         db.execute("UPDATE meetings SET status='ended' WHERE id=%s", (meeting_id,))
-    flash('组会已结束，已交汇报和 PPT 已锁定。老师现在可以点评和布置事项。', 'success')
+    flash('组会已结束，已交汇报和 PPT 已锁定。会中记录继续保留，可核对出勤并整理归档。', 'success')
     return redirect(url_for('meetings.detail', meeting_id=meeting_id))
 
 

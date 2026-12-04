@@ -14,6 +14,7 @@ CREATE TABLE IF NOT EXISTS users (
     mentor_type ENUM('primary','assistant') NOT NULL DEFAULT 'primary',
     academic_title VARCHAR(16) NULL,
     is_organizer TINYINT NOT NULL DEFAULT 0,
+    master_organizer TINYINT NOT NULL DEFAULT 0,
     student_no VARCHAR(32) COLLATE utf8mb4_bin NULL UNIQUE,
     entry_year INT NULL,
     study_level VARCHAR(12) NULL,
@@ -74,7 +75,8 @@ CREATE TABLE IF NOT EXISTS meetings (
     title VARCHAR(120) NOT NULL,
     location VARCHAR(120) NOT NULL,
     organizer_id INT NOT NULL,
-    status ENUM('draft','collecting','published','ended','archived') NOT NULL,
+    recorder_id INT NULL,
+    status ENUM('draft','collecting','published','ended','archived','cancelled') NOT NULL,
     start_at DATETIME NOT NULL,
     end_at DATETIME NOT NULL,
     schedule_source ENUM('manual','scheduled') NOT NULL DEFAULT 'manual',
@@ -84,6 +86,7 @@ CREATE TABLE IF NOT EXISTS meetings (
     created_at DATETIME NOT NULL,
     direction_id INT NULL,
     FOREIGN KEY (direction_id) REFERENCES research_directions(id),
+    CONSTRAINT fk_meeting_recorder FOREIGN KEY (recorder_id) REFERENCES users(id),
     CONSTRAINT fk_meeting_organizer FOREIGN KEY (organizer_id) REFERENCES users(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
@@ -291,4 +294,40 @@ CREATE TABLE IF NOT EXISTS notifications (
  UNIQUE KEY unique_notification (user_id,event_key),
  KEY notification_inbox (user_id,read_at,id),
  CONSTRAINT fk_notification_user FOREIGN KEY (user_id) REFERENCES users(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS recorded_guidance (
+ id INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+ meeting_id INT NOT NULL, report_id INT NOT NULL, teacher_id INT NOT NULL, recorded_by INT NOT NULL,
+ body TEXT NOT NULL, task_title VARCHAR(160) NOT NULL, requirement TEXT NOT NULL, due_date DATE NULL,
+ status ENUM('pending','returned','confirmed') NOT NULL DEFAULT 'pending',
+ version INT NOT NULL DEFAULT 1, review_note TEXT NOT NULL, comment_id INT NULL UNIQUE,
+ created_at DATETIME NOT NULL, updated_at DATETIME NOT NULL, confirmed_at DATETIME NULL,
+ history_json LONGTEXT NOT NULL,
+ INDEX guidance_by_meeting (meeting_id,status),
+ FOREIGN KEY (meeting_id) REFERENCES meetings(id),
+ FOREIGN KEY (report_id) REFERENCES reports(id),
+ FOREIGN KEY (teacher_id) REFERENCES users(id),
+ FOREIGN KEY (recorded_by) REFERENCES users(id),
+ FOREIGN KEY (comment_id) REFERENCES comments(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS weekly_templates (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    owner_id INT NOT NULL,
+    title VARCHAR(120) NOT NULL,
+    location VARCHAR(120) NOT NULL,
+    config_json TEXT NOT NULL,
+    next_date DATE NOT NULL,
+    last_error VARCHAR(500) NOT NULL DEFAULT '',
+    enabled TINYINT NOT NULL DEFAULT 1,
+    FOREIGN KEY (owner_id) REFERENCES users(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS meeting_agendas (
+    meeting_id INT PRIMARY KEY,
+    version INT NOT NULL,
+    entries_json TEXT NOT NULL,
+    acknowledgements_json TEXT NOT NULL,
+    FOREIGN KEY (meeting_id) REFERENCES meetings(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

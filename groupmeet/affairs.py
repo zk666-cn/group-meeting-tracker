@@ -24,6 +24,12 @@ def audit_display(raw, kind, names):
     except (ValueError,TypeError):
         return [dict(label='记录',value='该记录暂无法显示')]
     if not isinstance(value,dict):return []
+    if kind=='agenda':
+        return [dict(label=str(i+1),value=names.get(str(e['user_id']),'轮空')+(' · PPT' if e['ppt'] else ''))
+                for i,e in enumerate(value['entries'])]
+    if kind=='location':return [dict(label='地点',value=value['location'])]
+    if kind=='cancel':return [dict(label='状态',value={'collecting':'待排期','published':'已发布','cancelled':'已取消'}.get(value['status'],'—'))]
+    if kind=='recorder':return [dict(label='记录人',value=names.get(str(value.get('recorder_id')),'未指定'))]
     if kind=='handover':return [dict(label='负责人',value=names.get(str(value.get('organizer_id')),'未登记'))]
     if kind=='manual_publish':
         result=[dict(label='会议时长',value=str(value.get('duration_minutes','')).removesuffix('.0')+'分钟'),dict(label='必到未填写',value='、'.join(value.get('required_unfilled_names',[])) or '无')]
@@ -110,9 +116,11 @@ def detail(meeting_id):
         if g.user['role'] != 'teacher' and row['user_id'] != g.user['id']:
             row['reason'], row['teacher_note'] = '', ''
     can_manage = can_manage_meeting(g.user['id'], meeting_id)
+    from .recording import context as recording_context
+    recording=recording_context(meeting,can_manage)
     can_read_assets = can_manage or any(p['user_id']==g.user['id'] for p in people)
     assets = db.execute('SELECT id,original_name,size_bytes,created_at FROM meeting_assets WHERE meeting_id=%s ORDER BY id', (meeting_id,)).fetchall() if can_read_assets else []
-    notes = db.execute('SELECT body,updated_at FROM meeting_notes WHERE meeting_id=%s', (meeting_id,)).fetchone() if can_read_assets else None
+    notes = db.execute('SELECT n.body,n.updated_at,u.name operator_name FROM meeting_notes n JOIN users u ON u.id=n.operator_id WHERE n.meeting_id=%s', (meeting_id,)).fetchone() if can_read_assets else None
     changes = db.execute('''SELECT x.*,u.name operator_name FROM meeting_audit x JOIN users u ON u.id=x.operator_id
         WHERE x.meeting_id=%s ORDER BY x.id''', (meeting_id,)).fetchall()
     corrections = db.execute('''SELECT c.*,u.name operator_name,s.name student_name FROM attendance_corrections c
@@ -126,17 +134,20 @@ def detail(meeting_id):
     archive = db.execute('SELECT snapshot_json,created_at FROM archive_records WHERE meeting_id=%s', (meeting_id,)).fetchone()
     materials = get_material_status(meeting_id)
     if not can_manage:
-        people = [p for p in people if p['user_id'] == g.user['id']]
-        counts = {key: sum(p['category'] == key for p in people) for key in counts}
+        if not recording['can_view_attendance']:
+            people = [p for p in people if p['user_id'] == g.user['id']]
+            counts = {key: sum(p['category'] == key for p in people) for key in counts}
         leaves = [l for l in leaves if l['user_id'] == g.user['id']]
         materials = [m for m in materials if m['user_id'] == g.user['id']]
         if archive:
             archive = dict(created_at=archive['created_at'])
-    organizers = db.execute("SELECT u.id,u.name,u.role,u.study_level,u.mentor_type,u.academic_title FROM users u WHERE u.account_status='active' AND (u.role='teacher' OR (u.role='student' AND u.study_level='博士')) ORDER BY id").fetchall() if g.user['role']=='teacher' else []
+    organizers = db.execute("SELECT u.id,u.name,u.role,u.study_level,u.mentor_type,u.academic_title FROM users u WHERE u.account_status='active' AND (u.role='teacher' OR (u.role='student' AND (u.study_level='博士' OR (u.study_level='硕士' AND u.master_organizer=1)))) ORDER BY id").fetchall() if g.user['role']=='teacher' else []
     from .mentorship import with_roles
     organizers=with_roles(organizers)
     return page('affairs.html', meeting_conflicts=meeting_conflicts(meeting),meeting=meeting, people=people, counts=counts, leaves=leaves,
                 materials=materials, can_manage=can_manage,
+                **recording,
+                attendance_provisional=meeting['status']=='published',
                 can_read_assets=can_read_assets, assets=assets, notes=notes, changes=changes,
                 corrections=corrections, archive=archive, organizers=organizers)
 
@@ -161,6 +172,8 @@ def reschedule(meeting_id):
             db.execute("UPDATE meetings SET start_at=%s,end_at=%s,schedule_revision=schedule_revision+1,schedule_source='manual' WHERE id=%s", (start,end,meeting_id))
             db.execute("INSERT INTO meeting_audit (meeting_id,kind,old_json,new_json,reason,operator_id,created_at) VALUES (%s,'schedule',%s,%s,%s,%s,%s)", (meeting_id,dump(old),dump(new),reason,g.user['id'],now()))
             from .notifications import meeting_event
+            from .agenda import publish as reset_agenda
+            reset_agenda(db,meeting_id)
             meeting_event(db, meeting_id, f'rescheduled:{new["revision"]}', '组会时间已调整', f'{meeting["title"]}：{start[:16].replace("T", " ")}；旧请假不再适用于新安排，请重新确认。')
     if (start,end) != (meeting['start_at'],meeting['end_at']):warn_conflicts(warnings)
     flash('当前安排已更新；旧请假保留历史，请按新时间重新确认。','success')
@@ -212,6 +225,10 @@ def review_leave(meeting_id,leave_id):
         from .notifications import send
         send(db, [row['user_id']], f'leave:{leave_id}:{decision}', '请假审批结果',
              f'《{meeting["title"]}》的请假已'+('同意。' if decision=='approved' else '拒绝。'), f'/meetings/{meeting_id}/affairs')
+        if decision=='approved' and meeting['phase']=='before' and db.execute(
+                'SELECT 1 FROM invitations WHERE meeting_id=%s AND user_id=%s AND reporter=1',(meeting_id,row['user_id'])).fetchone():
+            send(db,[meeting['organizer_id']],f'leave:{leave_id}:agenda','汇报人获准请假',
+                 '请打开本场组会调整汇报顺序、补位或设为轮空。',f'/meetings/{meeting_id}')
     flash('请假审批已保存。','success')
     return redirect(f'/meetings/{meeting_id}/affairs')
 
@@ -220,8 +237,12 @@ def review_leave(meeting_id,leave_id):
 @login_required
 def attendance(meeting_id):
     with transaction(('meetings',meeting_id)) as db:
-        meeting=get_meeting(meeting_id);manager(meeting_id);revision(meeting)
-        if meeting['status']!='ended': abort(409,'请在组会结束后核对出勤；归档后由导师办理更正。')
+        meeting=get_meeting(meeting_id);revision(meeting)
+        from .recording import is_recorder
+        if not (can_manage_meeting(g.user['id'],meeting_id) or is_recorder(meeting)):
+            abort(403,'只有教师、本场负责人或在任记录人可以记录出勤。')
+        if meeting['phase'] not in {'during','awaiting_end','ended'}:
+            abort(409,'会议开始后即可记录出勤；归档后由导师办理更正。')
         try: uid=int(request.form.get('user_id',''))
         except ValueError: abort(400,'成员编号无效。')
         invited(meeting_id,uid)
@@ -289,12 +310,12 @@ def handover(meeting_id):
     teacher();reason=required_text('reason','交接原因',2000)
     with transaction(('meetings',meeting_id)) as db:
         meeting=get_meeting(meeting_id)
-        if meeting['status']=='archived': abort(409,'已归档组会不能交接负责人。')
+        if meeting['status'] in {'archived','cancelled'}: abort(409,'已归档或取消的组会不能交接负责人。')
         try: uid=int(request.form.get('organizer_id',''))
         except ValueError: abort(400,'请选择有效组织者。')
         person=db.execute("SELECT * FROM users WHERE id=%s AND account_status='active' FOR UPDATE",(uid,)).fetchone()
         from .mentorship import can_organize
-        if not person or not can_organize(person): abort(400,'接任者须为在组教师或博士生。')
+        if not person or not can_organize(person): abort(400,'接任者须为在组教师、博士生或获授权硕士。')
         if uid!=meeting['organizer_id']:
             db.execute('UPDATE meetings SET organizer_id=%s WHERE id=%s',(uid,meeting_id))
             db.execute("INSERT INTO meeting_audit (meeting_id,kind,old_json,new_json,reason,operator_id,created_at) VALUES (%s,'handover',%s,%s,%s,%s,%s)",(meeting_id,dump(dict(organizer_id=meeting['organizer_id'])),dump(dict(organizer_id=uid)),reason,g.user['id'],now()))
@@ -308,8 +329,11 @@ def notes(meeting_id):
     body=request.form.get('body','').strip()
     if len(body)>10000: abort(400,'纪要最多10000字。')
     with transaction(('meetings',meeting_id)) as db:
-        manager(meeting_id)
-        if get_meeting(meeting_id)['status']!='ended': abort(409,'纪要须在会后归档前整理。')
+        meeting=get_meeting(meeting_id)
+        from .recording import is_recorder
+        if not (can_manage_meeting(g.user['id'],meeting_id) or is_recorder(meeting)):
+            abort(403,'只有教师、本场负责人或在任记录人可以整理纪要。')
+        if meeting['phase'] not in {'during','awaiting_end','ended'}: abort(409,'会议开始后可记录纪要，归档后保持只读。')
         db.execute('''INSERT INTO meeting_notes (meeting_id,body,operator_id,updated_at) VALUES (%s,%s,%s,%s)
             ON DUPLICATE KEY UPDATE body=VALUES(body),operator_id=VALUES(operator_id),updated_at=VALUES(updated_at)''',(meeting_id,body,g.user['id'],now()))
     flash('纪要已保存。','success')
@@ -346,3 +370,59 @@ def download(asset_id):
     response=send_from_directory(current_app.config['UPLOAD_FOLDER'],row['stored_name'],as_attachment=True,download_name=row['original_name'])
     response.headers['Cache-Control']='private, no-store';response.headers['X-Content-Type-Options']='nosniff'
     return response
+
+def transfer_open_meetings(db, old_id, new_id, reason):
+    """Called while holding the group publication lock during a permission change."""
+    rows = db.execute("""SELECT id, title FROM meetings WHERE organizer_id=%s
+        AND status IN ('draft','collecting','published') ORDER BY id FOR UPDATE""", (old_id,)).fetchall()
+    for row in rows:
+        db.execute('UPDATE meetings SET organizer_id=%s WHERE id=%s', (new_id, row['id']))
+        db.execute("""INSERT INTO meeting_audit(meeting_id,kind,old_json,new_json,reason,operator_id,created_at)
+            VALUES (%s,'handover',%s,%s,%s,%s,%s)""",
+            (row['id'],dump(dict(organizer_id=old_id)),dump(dict(organizer_id=new_id)),reason,new_id,now()))
+        from .notifications import meeting_event
+        meeting_event(db,row['id'],'organizer-revoked','组会负责人已调整',f'《{row["title"]}》已由教师接管。')
+    for template in db.execute('SELECT id,config_json FROM weekly_templates WHERE owner_id=%s FOR UPDATE',(old_id,)):
+        config=json.loads(template['config_json'])
+        config['invited']=sorted(set(config['invited'])|{new_id})
+        config['required']=sorted(set(config['required'])|{new_id})
+        db.execute('UPDATE weekly_templates SET owner_id=%s,enabled=0,last_error=%s,config_json=%s WHERE id=%s',
+                   (new_id,'原负责人权限已撤销。请由教师核对参会名单后恢复或新建模板。',dump(config),template['id']))
+
+
+@bp.post('/meetings/<int:meeting_id>/change')
+@login_required
+def change_meeting(meeting_id):
+    reason = required_text('reason','变更原因',2000)
+    action = request.form.get('action')
+    if action not in {'location','cancel'}:
+        abort(400,'请选择更换地点或取消本场。')
+    with schedule_transaction(meeting_id) as db:
+        meeting = get_meeting(meeting_id)
+        manager(meeting_id)
+        revision(meeting)
+        if meeting['phase'] != 'before' and not (meeting['status']=='collecting' and action=='cancel'):
+            abort(409,'只能在会前更换地点或取消组会。')
+        if action=='location':
+            if request.form.get('expected_location') != meeting['location']:
+                abort(409,'地点已改变，请刷新后操作。')
+            location=required_text('location','新地点',120)
+            if location==meeting['location']:
+                abort(400,'新地点与当前地点相同。')
+            old,new=dict(location=meeting['location']),dict(location=location)
+            db.execute('UPDATE meetings SET location=%s WHERE id=%s',(location,meeting_id))
+            title='组会地点已调整'
+            detail=f'《{meeting["title"]}》改到{location}。'
+        else:
+            if request.form.get('confirmed')!='yes':
+                abort(400,'请明确确认取消本场。')
+            old,new=dict(status=meeting['status']),dict(status='cancelled')
+            db.execute("UPDATE meetings SET status='cancelled' WHERE id=%s",(meeting_id,))
+            title='本场组会已取消'
+            detail=f'《{meeting["title"]}》已取消。'
+        audit_id=db.execute("""INSERT INTO meeting_audit(meeting_id,kind,old_json,new_json,reason,operator_id,created_at)
+             VALUES (%s,%s,%s,%s,%s,%s,%s)""",(meeting_id,action,dump(old),dump(new),reason,g.user['id'],now())).lastrowid
+        from .notifications import meeting_event
+        meeting_event(db,meeting_id,f'change:{audit_id}',title,detail)
+    flash(title+'。','success')
+    return redirect(f'/meetings/{meeting_id}/affairs')

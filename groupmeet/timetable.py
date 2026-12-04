@@ -112,7 +112,8 @@ def preview():
 @login_required
 def import_file():
     rows=parse_file();created=skipped=0
-    with transaction() as db:
+    from .meeting_rules import schedule_transaction
+    with schedule_transaction() as db:
         db.execute('SELECT id FROM users WHERE id=%s FOR UPDATE',(g.user['id'],))
         existing={key(r) for r in db.execute('SELECT * FROM busy_periods WHERE user_id=%s',(g.user['id'],))}
         for row in rows:

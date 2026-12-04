@@ -131,6 +131,7 @@ def init_db():
         'student_no': 'VARCHAR(32) COLLATE utf8mb4_bin NULL UNIQUE',
         'entry_year': 'INT NULL', 'study_level': 'VARCHAR(12) NULL',
         'account_status': "VARCHAR(12) NOT NULL DEFAULT 'active'",
+        'master_organizer': 'TINYINT NOT NULL DEFAULT 0',
         'auth_version': 'INT NOT NULL DEFAULT 0',
         'mentor_type': "ENUM('primary','assistant') NOT NULL DEFAULT 'primary'",
         'academic_title': 'VARCHAR(16) NULL',
@@ -149,3 +150,19 @@ def init_db():
     meeting_columns={r['Field'] for r in get_db().execute('SHOW COLUMNS FROM meetings')}
     for name,definition in [('meeting_type','VARCHAR(16) NULL'),('direction_ids_json','TEXT NULL')]:
         if name not in meeting_columns:get_db().execute(f'ALTER TABLE meetings ADD COLUMN {name} {definition}')
+
+    if 'recorder_id' not in meeting_columns:
+        get_db().execute('ALTER TABLE meetings ADD COLUMN recorder_id INT NULL, ADD CONSTRAINT fk_meeting_recorder FOREIGN KEY (recorder_id) REFERENCES users(id)')
+        # One-time default for current legacy meetings; never rewrite archived history.
+        get_db().execute("""UPDATE meetings m JOIN users u ON u.id=m.organizer_id
+            JOIN invitations i ON i.meeting_id=m.id AND i.user_id=u.id
+            SET m.recorder_id=u.id WHERE m.status!='archived' AND u.role='student'
+            AND u.study_level='博士' AND u.account_status='active'""")
+
+    if 'weekly_template_id' not in meeting_columns:
+        get_db().execute("""ALTER TABLE meetings ADD COLUMN weekly_template_id INT NULL,
+            ADD COLUMN occurrence_date DATE NULL, ADD UNIQUE KEY weekly_occurrence (weekly_template_id,occurrence_date),
+            ADD FOREIGN KEY (weekly_template_id) REFERENCES weekly_templates(id)""")
+    status = next(row['Type'] for row in get_db().execute('SHOW COLUMNS FROM meetings') if row['Field']=='status')
+    if "'cancelled'" not in status:
+        get_db().execute("ALTER TABLE meetings MODIFY status ENUM('draft','collecting','published','ended','archived','cancelled') NOT NULL")

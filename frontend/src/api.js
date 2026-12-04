@@ -48,7 +48,7 @@ export function usePage() {
   }, { immediate: true })
   return { data, error, loading }
 }
-export const meetingLabels = { published: '已发布', ended: '已结束', archived: '已归档', draft: '草稿', collecting: '待排期' }
+export const meetingLabels = { published: '已发布', ended: '已结束', archived: '已归档', draft: '草稿', collecting: '待排期', cancelled: '已取消' }
 export const taskLabels = { pending: '待处理', active: '进行中', review: '待验收', done: '已完成' }
 export const updateLabels = { start: '开始处理', progress: '进展记录', submit: '提交结果', return: '老师退回', approve: '验收通过' }
 export const overdue = task => task.status !== 'done' && task.due_date < state.today

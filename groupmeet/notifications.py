@@ -64,10 +64,24 @@ def index():
         abort(400, '页码无效。')
     total = db.execute('SELECT COUNT(*) FROM notifications WHERE user_id=%s', (g.user['id'],)).fetchone()[0]
     number = min(number, max(1, (total + 19) // 20))
-    rows = db.execute('''SELECT id,title,body,created_at,read_at FROM notifications
+    rows = db.execute('''SELECT id,title,body,created_at,read_at,event_key FROM notifications
         WHERE user_id=%s ORDER BY
         CASE WHEN event_key LIKE '%%:due:%%' OR event_key LIKE '%%:overdue:%%' OR event_key LIKE '%%:soon:%%' THEN 1 ELSE 0 END,
         created_at DESC,id DESC LIMIT 20 OFFSET %s''', (g.user['id'], (number - 1) * 20)).fetchall()
+    for row in rows:
+        parts=row.pop('event_key').split(':')
+        if len(parts)==4 and parts[0]=='meeting' and parts[2]=='agenda':
+            from .agenda import read
+            from .services import get_meeting
+            mid, revision=int(parts[1]),int(parts[3])
+            meeting=get_meeting(mid)
+            version,entries,acknowledged=read(mid)
+            approved=db.execute("SELECT 1 FROM leaves WHERE meeting_id=%s AND schedule_revision=%s AND user_id=%s AND status='approved'",
+                                (mid,meeting['schedule_revision'],g.user['id'])).fetchone()
+            if version==revision and meeting['phase']=='before' and g.user['account_status']=='active' and not approved and any(e['user_id']==g.user['id'] for e in entries):
+                row['agenda_acknowledged']=str(g.user['id']) in acknowledged
+                if not row['agenda_acknowledged']:
+                    row['agenda_ack']=dict(meeting_id=mid,version=version)
     return page('notifications.html', notifications=rows, total=total, page=number, unread=unread_count())
 
 

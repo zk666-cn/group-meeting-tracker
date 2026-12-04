@@ -47,8 +47,10 @@ def main():
             worker.start()
             workers.append(worker)
         print(f'模拟测试控制台：http://127.0.0.1:{args.port_base}/\n四个窗口登录互不影响；Ctrl+C停止模拟服务，原系统5000不受影响。', flush=True)
-        while True:
-            workers[0].join(1)
+        from groupmeet.weekly import worker
+        with worker(lambda: workspace.apps[workspace.channels[0][0]], lock=workspace.lock):
+            while True:
+                workers[0].join(1)
     except KeyboardInterrupt:
         pass
     finally:

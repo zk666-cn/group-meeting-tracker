@@ -94,7 +94,7 @@ def create_app(config=None):
         return dict(csrf_token=csrf_token, can_manage_meeting=can_manage_meeting,
                     overdue=overdue, today=today(),
                     meeting_labels={'draft': '草稿', 'collecting': '待排期',
-                                    'published': '已发布', 'ended': '已结束', 'archived': '已归档'},
+                                    'published': '已发布', 'ended': '已结束', 'archived': '已归档', 'cancelled': '已取消'},
                     task_labels={'pending': '待处理', 'active': '进行中',
                                  'review': '待验收', 'done': '已完成'},
                     update_labels={'start': '开始处理', 'progress': '进展记录',
@@ -113,8 +113,8 @@ def create_app(config=None):
         return render_template('error.html', code=error.code, message=message), error.code
 
     from . import auth, meetings, reports, tasks, registration, students, discussion, affairs, planning, account, mentorship, research, directions, busy, notifications
-    from . import timetable
-    for module in (auth, meetings, reports, tasks, registration, students, discussion, affairs, planning, account, mentorship, research, directions, busy, notifications):
+    from . import timetable, recording, agenda, weekly
+    for module in (auth, meetings, reports, tasks, registration, students, discussion, affairs, planning, account, mentorship, research, directions, busy, notifications, recording, agenda, weekly):
         app.register_blueprint(module.bp)
 
     from .ui import install

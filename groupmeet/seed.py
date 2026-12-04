@@ -21,8 +21,8 @@ def seed_demo():
             ('第 07 次组会 · 阶段进展回顾', base - timedelta(days=7), 'archived'),
             ('第 08 次组会 · 实验结果讨论', base + timedelta(days=2), 'published'),
         ):
-            mid = db.execute('''INSERT INTO meetings(title,location,organizer_id,status,start_at,end_at,created_at)
-                VALUES (%s,%s,%s,%s,%s,%s,%s)''', (title, '科研楼 302 讨论室', 2, status,
+            mid = db.execute('''INSERT INTO meetings(title,location,organizer_id,recorder_id,status,start_at,end_at,created_at)
+                VALUES (%s,%s,%s,2,%s,%s,%s,%s)''', (title, '科研楼 302 讨论室', 2, status,
                 start.replace(hour=15, minute=0, second=0).isoformat(),
                 start.replace(hour=16, minute=0, second=0).isoformat(), stamp)).lastrowid
             db.executemany('INSERT INTO invitations VALUES (%s,%s,%s,%s,%s)',

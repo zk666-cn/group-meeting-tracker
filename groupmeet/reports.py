@@ -4,7 +4,7 @@ from . import now
 from .auth import login_required
 from .db import get_db, transaction
 from .files import prepare_upload, store_attachment
-from .services import can_read_report, get_meeting, get_report, get_task, required_text
+from .services import can_read_report, get_meeting, get_report, get_task, meeting_has_started, required_text
 
 from .ui import page
 from . import literature
@@ -86,14 +86,16 @@ def detail(report_id):
     db = get_db()
     # Sharing a PPT/report does not share private teacher comments or task results.
     private = g.user['role'] == 'teacher' or g.user['id'] == report['author_id']
-    comments = db.execute('''SELECT c.*,u.name teacher_name,u.academic_title teacher_title FROM comments c JOIN users u ON u.id=c.teacher_id
+    comments = db.execute('''SELECT c.*,u.name teacher_name,u.academic_title teacher_title,rg.recorded_by,rec.name recorded_by_name,rg.created_at recorded_at,rg.confirmed_at FROM comments c JOIN users u ON u.id=c.teacher_id LEFT JOIN recorded_guidance rg ON rg.comment_id=c.id LEFT JOIN users rec ON rec.id=rg.recorded_by
         WHERE c.report_id=%s ORDER BY c.id''', (report_id,)).fetchall() if private else []
     tasks = db.execute('''SELECT t.* FROM tasks t JOIN comments c ON c.id=t.comment_id
         WHERE c.report_id=%s ORDER BY t.id''', (report_id,)).fetchall() if private else []
     attachment = db.execute('SELECT * FROM attachments WHERE report_id=%s', (report_id,)).fetchone()
     from .discussion import context
     return page('report.html', **context(report), report=report, comments=comments, tasks=tasks,
-                           attachment=attachment, private=private, literature=literature.for_report(db, report_id))
+                           attachment=attachment, private=private,
+                           can_comment=g.user['role'] == 'teacher' and meeting_has_started(get_meeting(report['meeting_id'])),
+                           literature=literature.for_report(db, report_id))
 
 
 @bp.get('/attachments/<int:attachment_id>/download')

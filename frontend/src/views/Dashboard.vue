@@ -2,6 +2,7 @@
 import { computed, ref, watch } from 'vue'
 import { usePage, state, meetingLabels, overdue, matchesDirection,meetingTypeLabel } from '../api'
 import TaskBadges from '../components/TaskBadges.vue'
+import BusinessForm from '../components/BusinessForm.vue'
 import PageState from '../components/PageState.vue'
 import Pagination from '../components/Pagination.vue'
 import MeetingCalendar from '../components/MeetingCalendar.vue'
@@ -33,6 +34,13 @@ const stats = computed(() => data.value ? [
         <tr v-for="m in visibleRecords" :key="m.id"><td class="title-cell"><router-link :to="`/meetings/${m.id}`">{{ m.title }}</router-link><small>{{ m.schedule_source === 'manual' ? '人工协调确认' : '算法推荐' }} · {{meetingTypeLabel(m)}}</small></td><td class="date-cell">{{ m.start_at.slice(0,10) }}<small>{{ m.start_at.slice(11,16) }}—{{ m.end_at.slice(11,16) }}</small></td><td>{{ m.location }}<small>{{ m.invited_count }} 位组内参会成员</small></td><td>{{ m.organizer_name }}</td><td><span class="badge" :class="m.status">{{ meetingLabels[m.status] }}</span></td><td class="align-right"><router-link class="text-link" :to="`/meetings/${m.id}`">{{ state.user.role === 'teacher' ? '查看学生汇报' : m.status === 'published' ? '查看 / 提交汇报' : '查看记录' }}</router-link></td></tr>
         <tr v-if="!records.length"><td colspan="6" class="empty">暂无组会记录。</td></tr>
       </tbody></table></div><Pagination :page="page" :page-size="pageSize" :total="records.length" @page="page=$event" @size="pageSize=$event;page=1"/></section>
+    <section v-if="section==='meetings'&&data.weekly_templates.length" class="card spaced">
+      <h2>固定周会</h2>
+      <div v-for="w in data.weekly_templates" :key="w.id" class="list-item">
+        <div><strong>{{w.title}}</strong><p class="muted">{{w.next_date}} · {{w.location}} · {{w.owner_name}}</p><p v-if="w.last_error" class="muted">{{w.last_error}}</p></div>
+        <BusinessForm :action="`/weekly/${w.id}/status`"><button class="button secondary small" name="action" :value="w.enabled?'pause':'resume'">{{w.enabled?'暂停':'恢复'}}</button></BusinessForm>
+      </div>
+    </section>
     <section v-if="section === 'tasks'" id="followups" class="card data-panel"><div class="section-heading"><div class="section-title"><h2>{{ state.user.role === 'teacher' ? '课题组跟进事项' : '我的跟进事项' }}</h2><span class="record-count">{{ records.length }} 条记录</span></div><router-link class="text-link" to="/history">历史回查</router-link></div>
       <div class="table-wrap"><table class="data-table"><thead><tr><th>事项名称</th><th>来源组会</th><th v-if="state.user.role === 'teacher'">负责人</th><th>截止日期</th><th>处理状态</th><th class="align-right">操作</th></tr></thead><tbody>
         <tr v-for="t in visibleRecords" :key="t.id"><td class="title-cell"><router-link :to="`/tasks/${t.id}`">{{ t.title }}</router-link></td><td>{{ t.meeting_title }}</td><td v-if="state.user.role === 'teacher'">{{ t.owner_name }}</td><td :class="{'deadline-alert':overdue(t)}">{{ t.due_date }}</td><td><TaskBadges :task="t" /></td><td class="align-right"><router-link class="text-link" :to="`/tasks/${t.id}`">{{ state.user.role === 'teacher' && t.status === 'review' ? '验收结果' : '查看详情' }}</router-link></td></tr>

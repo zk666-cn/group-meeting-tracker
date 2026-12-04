@@ -98,7 +98,7 @@ def find_existing(no):
 @login_required
 def index():
     teacher()
-    rows = get_db().execute("""SELECT s.id,s.username,s.name,s.student_no,s.entry_year,s.study_level,s.account_status,s.college,s.degree_type,s.major,s.major_field,s.direction_id,d.name direction_name,
+    rows = get_db().execute("""SELECT s.id,s.username,s.name,s.student_no,s.entry_year,s.study_level,s.account_status,s.master_organizer,s.college,s.degree_type,s.major,s.major_field,s.direction_id,d.name direction_name,
         a.mentor_id assistant_mentor_id,m.name assistant_mentor_name,m.role assistant_mentor_role,
         m.academic_title assistant_mentor_title FROM users s LEFT JOIN student_mentors a ON a.student_id=s.id
         LEFT JOIN users m ON m.id=a.mentor_id LEFT JOIN research_directions d ON d.id=s.direction_id WHERE s.role='student' ORDER BY s.account_status,s.entry_year DESC,s.id""").fetchall()
@@ -163,7 +163,15 @@ def manage(student_id):
         row = db.execute("SELECT * FROM users WHERE id=%s AND role='student' FOR UPDATE", (student_id,)).fetchone()
         if not row:
             abort(404, '学生不存在。')
-        if action == 'profile':
+        if action in {'grant_master_organizer','revoke_master_organizer'}:
+            if row['account_status'] != 'active' or row['study_level'] != '硕士':
+                abort(409, '只有在组硕士可以设置组会组织权限。')
+            enabled=action=='grant_master_organizer'
+            db.execute('UPDATE users SET master_organizer=%s WHERE id=%s',(int(enabled),student_id))
+            if not enabled:
+                from .affairs import transfer_open_meetings
+                transfer_open_meetings(db,student_id,g.user['id'],'大导师撤销硕士组织授权')
+        elif action == 'profile':
             from .directions import assign_person
             assign_person(db,row,request.form.get('direction_id'))
             level = request.form.get('study_level', '')
@@ -196,5 +204,12 @@ def manage(student_id):
             return response
         else:
             abort(400, '不支持的学生管理操作。')
+        if row['master_organizer'] and (action in {'suspend','graduated','withdrawn'} or action=='profile' and level!='硕士'):
+            db.execute('UPDATE users SET master_organizer=0 WHERE id=%s',(student_id,))
+            from .affairs import transfer_open_meetings
+            transfer_open_meetings(db,student_id,g.user['id'],'硕士学籍变化，组织权限失效')
+    if action in {'grant_master_organizer','revoke_master_organizer'}:
+        flash('组会组织权限已更新。','success')
+        return redirect('/students')
     flash('已办理休学；历史资料保留，新组会不再默认纳入。' if action=='suspend' else '已办理复学，可重新纳入组会。' if action=='resume' else '学生信息已更新。' if action == 'profile' else '学生已移出在组名单，账号已停用，历史资料保留。', 'success')
     return redirect('/students')

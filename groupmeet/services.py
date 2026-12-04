@@ -6,7 +6,7 @@ from .db import get_db
 
 def get_meeting(meeting_id):
     meeting = get_db().execute(
-        'SELECT m.*,u.name organizer_name,d.name direction_name FROM meetings m JOIN users u ON u.id=m.organizer_id LEFT JOIN research_directions d ON d.id=m.direction_id WHERE m.id=%s',
+        'SELECT m.*,u.name organizer_name,d.name direction_name,rec.name recorder_name FROM meetings m JOIN users u ON u.id=m.organizer_id LEFT JOIN research_directions d ON d.id=m.direction_id LEFT JOIN users rec ON rec.id=m.recorder_id WHERE m.id=%s',
         (meeting_id,)).fetchone()
     if meeting is None:
         abort(404, '找不到这场组会。')
@@ -22,6 +22,11 @@ def meeting_phase(meeting):
     if stamp < meeting['start_at']:
         return 'before'
     return 'during' if stamp < meeting['end_at'] else 'awaiting_end'
+
+
+def meeting_has_started(meeting):
+    """Meeting records open at the start; each action keeps its own archive lock."""
+    return meeting_phase(meeting) in {'during', 'awaiting_end', 'ended', 'archived'}
 
 
 def can_manage_meeting(user_id, meeting_id):
@@ -68,9 +73,11 @@ def get_report(report_id):
 
 def get_task(task_id, user):
     row = get_db().execute('''SELECT t.*,u.name owner_name,c.body comment_body,c.report_id,
-        c.after_archive,r.meeting_id,r.title report_title,m.title meeting_title,m.start_at origin_start
+        c.after_archive,r.meeting_id,r.title report_title,m.title meeting_title,m.start_at origin_start,teacher.name teacher_name,rec.name recorded_by_name,rg.created_at recorded_at,rg.confirmed_at
         FROM tasks t JOIN users u ON u.id=t.owner_id JOIN comments c ON c.id=t.comment_id
-        JOIN reports r ON r.id=c.report_id JOIN meetings m ON m.id=r.meeting_id WHERE t.id=%s''',
+        JOIN reports r ON r.id=c.report_id JOIN meetings m ON m.id=r.meeting_id
+        JOIN users teacher ON teacher.id=c.teacher_id LEFT JOIN recorded_guidance rg ON rg.comment_id=c.id
+        LEFT JOIN users rec ON rec.id=rg.recorded_by WHERE t.id=%s''',
         (task_id,)).fetchone()
     if row is None:
         abort(404, '找不到这个事项。')

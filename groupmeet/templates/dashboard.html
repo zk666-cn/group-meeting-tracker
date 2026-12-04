@@ -25,7 +25,7 @@
   <div class="section-heading"><div class="section-title"><h2>{{ '课题组跟进事项' if g.user.role=='teacher' else '我的跟进事项' }}</h2><span class="record-count">{{ tasks|length }} 条记录</span></div><a class="text-link" href="{{ url_for('meetings.history') }}">历史回查</a></div>
   <div class="table-wrap"><table class="data-table"><thead><tr><th>事项名称</th><th>来源组会</th>{% if g.user.role=='teacher' %}<th>负责人</th>{% endif %}<th>截止日期</th><th>处理状态</th><th class="align-right">操作</th></tr></thead><tbody>
   {% for t in tasks %}<tr><td class="title-cell"><a href="{{ url_for('tasks.detail', task_id=t.id) }}">{{ t.title }}</a></td><td>{{ t.meeting_title }}</td>{% if g.user.role=='teacher' %}<td>{{ t.owner_name }}</td>{% endif %}<td class="date-cell {{ 'deadline-alert' if overdue(t) }}">{{ t.due_date }}</td><td><div class="badges"><span class="badge {{ t.status }}">{{ task_labels[t.status] }}</span>{% if overdue(t) %}<span class="badge warning">已逾期</span>{% endif %}</div></td><td class="align-right"><a class="text-link" href="{{ url_for('tasks.detail', task_id=t.id) }}">{{ '验收结果' if g.user.role=='teacher' and t.status=='review' else '查看详情' }}</a></td></tr>
-  {% else %}<tr><td colspan="{{ 6 if g.user.role=='teacher' else 5 }}" class="empty">暂无跟进事项。老师可在组会结束后通过点评派发事项。</td></tr>{% endfor %}
+  {% else %}<tr><td colspan="{{ 6 if g.user.role=='teacher' else 5 }}" class="empty">暂无跟进事项。老师可在会议开始后通过点评派发事项。</td></tr>{% endfor %}
   </tbody></table></div>
 </section>
 {% endblock %}

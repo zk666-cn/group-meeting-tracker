@@ -62,7 +62,8 @@ def own_meeting_conflicts(periods):
 @bp.post('/busy/<int:period_id>')
 @login_required
 def save(period_id=None):
-    with transaction() as db:
+    from .meeting_rules import schedule_transaction
+    with schedule_transaction() as db:
         db.execute('SELECT id FROM users WHERE id=%s FOR UPDATE',(g.user['id'],))
         old=db.execute('SELECT * FROM busy_periods WHERE id=%s FOR UPDATE',(period_id,)).fetchone() if period_id else None
         if period_id and not old:abort(404,'日程记录不存在。')
