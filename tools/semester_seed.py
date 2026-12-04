@@ -124,7 +124,7 @@ def seed_semester(anchor=None):
     base=datetime.fromisoformat(anchor or now()).replace(hour=0,minute=0,second=0,microsecond=0)
     ay=base.year-int(base.month<9)
     folder=Path(current_app.config['UPLOAD_FOLDER']).resolve();folder.mkdir(parents=True,exist_ok=True)
-    created=[];cases={};students=[];teachers=[];reports=[]
+    created=[];cases={};students=[];teachers=[];reports=[];task_rows=[]
     def add(table,**row):
         return db.execute('INSERT INTO '+table+' ('+','.join(row)+') VALUES ('+','.join(['%s']*len(row))+')',tuple(row.values())).lastrowid
     def file(content,ext,original,at,**links):
@@ -213,6 +213,7 @@ def seed_semester(anchor=None):
                     cid=add('comments',report_id=rid,teacher_id=guide,body='对照设置基本完整。请补充样本分布与失败案例，结果中注明数据版本，下次组会回查。',after_archive=0,created_at=stamp(at+timedelta(hours=1,minutes=40)))
                     tid=add('tasks',comment_id=cid,owner_id=s['id'],title=f'第{index+1}轮：补充{topic[:8]}记录',requirement='提交参数表、结果对比和结论，附结果文件；教师确认后才算完成。',due_date=(at+timedelta(days=5)).date().isoformat(),status='done' if index<75 else ['review','active','pending','done'][j],created_at=stamp(at+timedelta(hours=2)))
                     status='done' if index<75 else ['review','active','pending','done'][j]
+                    task_rows.append((tid,s,at,status))
                     if status!='pending':update(tid,s['id'],'start',at+timedelta(hours=3),'已开始核对样本和参数。')
                     if status in {'done','review'}:
                         first=update(tid,s['id'],'submit',at+timedelta(hours=6),'提交第一版对照结果，请老师核对。')
@@ -273,6 +274,17 @@ def seed_semester(anchor=None):
                 at=(base-timedelta(days=days)).replace(hour=10)
                 compact_archive('全组大组会 · 阶段回顾',at,None,teachers+[s['id'] for s in active],
                                 [masters[0]['id'],masters[1]['id'],doctors[0]['id'],next(s['id'] for s in active if s['level']=='本科生')],1,ppt=True,kind='all')
+            # Link submissions to later reports only once those reports exist in the historical timeline.
+            linked=0
+            for tid,s,at,status in task_rows:
+                later=next((r for r in reports if r[1]['id']==s['id'] and r[2]>at),None)
+                submissions=db.execute("SELECT id FROM task_updates WHERE task_id=%s AND kind='submit'",(tid,)).fetchall()
+                if linked<12 and status=='done' and later and len(submissions)==1:
+                    submitted_at=later[2]-timedelta(hours=12)
+                    db.execute("UPDATE task_updates SET related_report_id=%s,body=%s,created_at=%s WHERE id=%s",(later[0],'提交对照结果，并关联本人后续组会汇报用于回查。',stamp(submitted_at),submissions[0]['id']))
+                    db.execute("UPDATE attachments SET created_at=%s WHERE update_id=%s",(stamp(submitted_at),submissions[0]['id']))
+                    db.execute("UPDATE task_updates SET created_at=%s WHERE task_id=%s AND kind='approve'",(stamp(later[2]+timedelta(hours=2)),tid))
+                    linked+=1
             for offset,label in [(2,'论文初稿讨论'),(5,'专家交流与成果进展'),(9,'本科生阶段汇报')]:
                 at=(base+timedelta(days=offset)).replace(hour=14)
                 did=direction_ids[{2:0,5:1,9:2}[offset]]

@@ -63,14 +63,18 @@ def comment(report_id):
 @login_required
 def detail(task_id):
     task = get_task(task_id, g.user)
-    updates = get_db().execute('''SELECT x.id,x.task_id,x.author_id,x.kind,x.body,x.submission_id,x.created_at,u.name author_name,a.id attachment_id,a.original_name
+    updates = get_db().execute('''SELECT x.*,u.name author_name,a.id attachment_id,a.original_name,
+        r.title related_report_title,r.meeting_id related_meeting_id
         FROM task_updates x JOIN users u ON u.id=x.author_id
         LEFT JOIN attachments a ON a.update_id=x.id
-        WHERE x.task_id=%s ORDER BY x.id DESC''',
+        LEFT JOIN reports r ON r.id=x.related_report_id WHERE x.task_id=%s ORDER BY x.id DESC''',
         (task_id,)).fetchall()
     latest_submission = next((x for x in updates if x['kind'] == 'submit'), None)
+    related = get_db().execute('''SELECT r.id,r.title,m.title meeting_title FROM reports r
+        JOIN meetings m ON m.id=r.meeting_id WHERE r.author_id=%s AND m.start_at>%s
+        ORDER BY m.start_at DESC''', (task['owner_id'], task['origin_start'])).fetchall()
     return page('task.html', task=task, updates=updates,
-                           latest_submission=latest_submission)
+                           latest_submission=latest_submission, related=related)
 
 
 @bp.post('/tasks/<int:task_id>/updates')
@@ -90,11 +94,20 @@ def update(task_id):
             expected = 'pending' if action == 'start' else 'active'
             if task['status'] != expected:
                 abort(409, '事项状态已改变，请刷新页面后再操作。')
-            if request.form.get('related_report_id'):
-                abort(400, '事项结果请直接提交，现已取消关联后续汇报。')
+            related = request.form.get('related_report_id', '') if action == 'submit' else ''
+            related_id = None
+            if related:
+                try:
+                    related_id = int(related)
+                except ValueError:
+                    abort(400, '请选择有效的后续汇报。')
+                report = get_report(related_id)
+                origin = get_report(task['report_id'])
+                if report['author_id'] != task['owner_id'] or report['meeting_start'] <= origin['meeting_start']:
+                    abort(400, '只能关联本人在后续组会中的汇报。')
             update_id = db.execute('''INSERT INTO task_updates
-                (task_id,author_id,kind,body,created_at) VALUES (%s,%s,%s,%s,%s)''',
-                (task_id, g.user['id'], action, body, now())).lastrowid
+                (task_id,author_id,kind,body,related_report_id,created_at) VALUES (%s,%s,%s,%s,%s,%s)''',
+                (task_id, g.user['id'], action, body, related_id, now())).lastrowid
             if prepared:
                 stored_path = store_attachment(db, prepared, update_id=update_id)
             new_status = 'review' if action == 'submit' else 'active'
