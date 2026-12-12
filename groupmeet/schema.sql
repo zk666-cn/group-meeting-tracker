@@ -70,11 +70,24 @@ CREATE TABLE IF NOT EXISTS student_research (
     FOREIGN KEY (student_id) REFERENCES users(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+CREATE TABLE IF NOT EXISTS weekly_templates (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    owner_id INT NOT NULL,
+    title VARCHAR(120) NOT NULL,
+    location VARCHAR(120) NOT NULL,
+    config_json TEXT NOT NULL,
+    next_date DATE NOT NULL,
+    last_error VARCHAR(500) NOT NULL DEFAULT '',
+    enabled TINYINT NOT NULL DEFAULT 1,
+    FOREIGN KEY (owner_id) REFERENCES users(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 CREATE TABLE IF NOT EXISTS meetings (
     id INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
     title VARCHAR(120) NOT NULL,
     location VARCHAR(120) NOT NULL,
     organizer_id INT NOT NULL,
+    publisher_id INT NULL,
     recorder_id INT NULL,
     status ENUM('draft','collecting','published','ended','archived','cancelled') NOT NULL,
     start_at DATETIME NOT NULL,
@@ -85,8 +98,13 @@ CREATE TABLE IF NOT EXISTS meetings (
     direction_ids_json TEXT NULL,
     created_at DATETIME NOT NULL,
     direction_id INT NULL,
+    weekly_template_id INT NULL,
+    occurrence_date DATE NULL,
+    UNIQUE KEY weekly_occurrence (weekly_template_id,occurrence_date),
     FOREIGN KEY (direction_id) REFERENCES research_directions(id),
+    FOREIGN KEY (weekly_template_id) REFERENCES weekly_templates(id),
     CONSTRAINT fk_meeting_recorder FOREIGN KEY (recorder_id) REFERENCES users(id),
+    CONSTRAINT fk_meeting_publisher FOREIGN KEY (publisher_id) REFERENCES users(id),
     CONSTRAINT fk_meeting_organizer FOREIGN KEY (organizer_id) REFERENCES users(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
@@ -291,6 +309,7 @@ CREATE TABLE IF NOT EXISTS notifications (
  target_url VARCHAR(255) NOT NULL,
  created_at DATETIME NOT NULL,
  read_at DATETIME NULL,
+    deleted_at DATETIME NULL,
  UNIQUE KEY unique_notification (user_id,event_key),
  KEY notification_inbox (user_id,read_at,id),
  CONSTRAINT fk_notification_user FOREIGN KEY (user_id) REFERENCES users(id)
@@ -310,18 +329,6 @@ CREATE TABLE IF NOT EXISTS recorded_guidance (
  FOREIGN KEY (teacher_id) REFERENCES users(id),
  FOREIGN KEY (recorded_by) REFERENCES users(id),
  FOREIGN KEY (comment_id) REFERENCES comments(id)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
-CREATE TABLE IF NOT EXISTS weekly_templates (
-    id INT AUTO_INCREMENT PRIMARY KEY,
-    owner_id INT NOT NULL,
-    title VARCHAR(120) NOT NULL,
-    location VARCHAR(120) NOT NULL,
-    config_json TEXT NOT NULL,
-    next_date DATE NOT NULL,
-    last_error VARCHAR(500) NOT NULL DEFAULT '',
-    enabled TINYINT NOT NULL DEFAULT 1,
-    FOREIGN KEY (owner_id) REFERENCES users(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS meeting_agendas (

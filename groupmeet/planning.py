@@ -130,7 +130,7 @@ def create():
         with schedule_transaction() as db:
             if not can_organize(db.execute('SELECT * FROM users WHERE id=%s',(g.user['id'],)).fetchone()):
                 abort(403,'当前账号已无组织权限。')
-            mid=db.execute("INSERT INTO meetings (title,location,organizer_id,status,start_at,end_at,created_at,direction_id) VALUES (%s,%s,%s,'collecting',%s,%s,%s,%s)",(title,location,g.user['id'],start,end,now(),grouping['direction_id'])).lastrowid
+            mid=db.execute("INSERT INTO meetings (title,location,organizer_id,publisher_id,status,start_at,end_at,created_at,direction_id) VALUES (%s,%s,%s,%s,'collecting',%s,%s,%s,%s)",(title,location,g.user['id'],g.user['id'],start,end,now(),grouping['direction_id'])).lastrowid
             write_round(db,mid,cfg)
             if guests: db.executemany('INSERT INTO meeting_guests (meeting_id,name,affiliation) VALUES (%s,%s,%s)',[(mid,n,a) for n,a in guests])
             from .notifications import collection_event
@@ -206,7 +206,7 @@ def publish(meeting_id):
         end=(datetime.fromisoformat(start)+timedelta(minutes=row['duration_minutes'])).isoformat(timespec='seconds')
         if start<=now() or request.form.get('confirmed')!='yes': abort(400,'请确认导师、必到人员及线下专家时间，不能发布已过时段。')
         warnings=check_conflicts([p['user_id'] for p in people],[p['user_id'] for p in people if p['required']],start,end,meeting_id)
-        db.execute("UPDATE meetings SET start_at=%s,end_at=%s,status='published',schedule_source='scheduled' WHERE id=%s",(start,end,meeting_id))
+        db.execute("UPDATE meetings SET start_at=%s,end_at=%s,status='published',schedule_source='scheduled',publisher_id=%s WHERE id=%s",(start,end,g.user['id'],meeting_id))
         from .notifications import meeting_event
         from .agenda import publish as publish_agenda
         publish_agenda(db,meeting_id)
@@ -237,7 +237,7 @@ def manual(meeting_id):
         old=dict(duration_minutes=round['duration_minutes'],required_unfilled_names=missing,round_id=round['id'])
         new=dict(duration_minutes=actual_minutes,required_unfilled_names=missing,start_at=start,end_at=end,round_id=round['id'])
         db.execute("INSERT INTO meeting_audit (meeting_id,kind,old_json,new_json,reason,operator_id,created_at) VALUES (%s,'manual_publish',%s,%s,%s,%s,%s)",(meeting_id,json.dumps(old,ensure_ascii=False),json.dumps(new,ensure_ascii=False),reason,g.user['id'],now()))
-        db.execute("UPDATE meetings SET start_at=%s,end_at=%s,status='published',schedule_source='manual' WHERE id=%s",(start,end,meeting_id))
+        db.execute("UPDATE meetings SET start_at=%s,end_at=%s,status='published',schedule_source='manual',publisher_id=%s WHERE id=%s",(start,end,g.user['id'],meeting_id))
         from .notifications import meeting_event
         from .agenda import publish as publish_agenda
         publish_agenda(db,meeting_id)

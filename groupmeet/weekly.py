@@ -135,10 +135,10 @@ def publish_due(stamp=None):
             recorder = people.get(config['recorder_id'])
             from .recording import eligible
             recorder_id = recorder['id'] if eligible(recorder) and recorder['id'] in invited else None
-            mid = db.execute("""INSERT INTO meetings(title,location,organizer_id,recorder_id,status,start_at,end_at,created_at,
+            mid = db.execute("""INSERT INTO meetings(title,location,organizer_id,publisher_id,recorder_id,status,start_at,end_at,created_at,
                 direction_id,meeting_type,direction_ids_json,weekly_template_id,occurrence_date)
-                VALUES (%s,%s,%s,%s,'published',%s,%s,%s,%s,%s,%s,%s,%s)""",
-                (template['title'],template['location'],owner['id'],recorder_id,start.isoformat(),end.isoformat(),
+                VALUES (%s,%s,%s,%s,%s,'published',%s,%s,%s,%s,%s,%s,%s,%s)""",
+                (template['title'],template['location'],owner['id'],owner['id'],recorder_id,start.isoformat(),end.isoformat(),
                  current.isoformat(),grouping['direction_id'],grouping['meeting_type'],grouping['direction_ids_json'],
                  template_id,start.date())).lastrowid
             ppt = set(config['ppt'])

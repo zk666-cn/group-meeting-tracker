@@ -62,10 +62,10 @@ def index():
         number = max(1, int(request.args.get('page', '1')))
     except ValueError:
         abort(400, '页码无效。')
-    total = db.execute('SELECT COUNT(*) FROM notifications WHERE user_id=%s', (g.user['id'],)).fetchone()[0]
+    total = db.execute('SELECT COUNT(*) FROM notifications WHERE user_id=%s AND deleted_at IS NULL', (g.user['id'],)).fetchone()[0]
     number = min(number, max(1, (total + 19) // 20))
     rows = db.execute('''SELECT id,title,body,created_at,read_at,event_key FROM notifications
-        WHERE user_id=%s ORDER BY
+        WHERE user_id=%s AND deleted_at IS NULL ORDER BY
         CASE WHEN event_key LIKE '%%:due:%%' OR event_key LIKE '%%:overdue:%%' OR event_key LIKE '%%:soon:%%' THEN 1 ELSE 0 END,
         created_at DESC,id DESC LIMIT 20 OFFSET %s''', (g.user['id'], (number - 1) * 20)).fetchall()
     for row in rows:
@@ -86,7 +86,7 @@ def index():
 
 
 def unread_count():
-    return get_db().execute('SELECT COUNT(*) FROM notifications WHERE user_id=%s AND read_at IS NULL', (g.user['id'],)).fetchone()[0]
+    return get_db().execute('SELECT COUNT(*) FROM notifications WHERE user_id=%s AND read_at IS NULL AND deleted_at IS NULL', (g.user['id'],)).fetchone()[0]
 
 
 @bp.get('/api/notifications/count')
@@ -99,7 +99,7 @@ def count():
 @bp.post('/notifications/read-all')
 @login_required
 def read_all():
-    get_db().execute('UPDATE notifications SET read_at=%s WHERE user_id=%s AND read_at IS NULL', (now(), g.user['id']))
+    get_db().execute('UPDATE notifications SET read_at=%s WHERE user_id=%s AND read_at IS NULL AND deleted_at IS NULL', (now(), g.user['id']))
     return redirect('/notifications')
 
 
@@ -107,8 +107,23 @@ def read_all():
 @login_required
 def open_notification(notification_id):
     db = get_db()
-    item = db.execute('SELECT target_url FROM notifications WHERE id=%s AND user_id=%s', (notification_id, g.user['id'])).fetchone()
+    item = db.execute('SELECT target_url FROM notifications WHERE id=%s AND user_id=%s AND deleted_at IS NULL', (notification_id, g.user['id'])).fetchone()
     if not item:
         abort(404, '通知不存在。')
     db.execute('UPDATE notifications SET read_at=COALESCE(read_at,%s) WHERE id=%s AND user_id=%s', (now(), notification_id, g.user['id']))
     return redirect(item['target_url'])
+
+
+@bp.post('/notifications/<int:notification_id>/delete')
+@login_required
+def delete(notification_id):
+    try:
+        number = max(1, int(request.form.get('page', '1')))
+    except ValueError:
+        abort(400, '页码无效。')
+    # Preserve the event key so a deleted automatic reminder cannot be recreated.
+    updated = get_db().execute('''UPDATE notifications SET deleted_at=%s
+        WHERE id=%s AND user_id=%s AND deleted_at IS NULL''', (now(), notification_id, g.user['id']))
+    if not updated.rowcount:
+        abort(404, '通知不存在。')
+    return redirect('/notifications' if number == 1 else f'/notifications?page={number}')

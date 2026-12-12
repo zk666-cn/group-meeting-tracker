@@ -5,6 +5,7 @@ from flask import Blueprint, abort, flash, g, redirect, render_template, request
 from . import now
 from .auth import login_required
 from .db import get_db, transaction
+from .meeting_cleanup import cleanup_meeting, cleanup_preview, deletable_meetings, delete_meeting_records, remove_meeting_files
 from .services import can_manage_meeting, get_material_status, get_meeting, required_text
 
 from .ui import page
@@ -37,7 +38,8 @@ def dashboard():
     from .weekly import context as weekly_context
     from .mentorship import can_organize
     weekly_templates = weekly_context() if can_organize(g.user) else []
-    return page('dashboard.html', meetings=meetings, tasks=tasks,directions=choices(), weekly_templates=weekly_templates, summary=teacher_summary() if g.user['role']=='teacher' else None)
+    deletable = sorted(deletable_meetings(db, g.user)) if request.path == '/api/meetings' else []
+    return page('dashboard.html', meetings=meetings, tasks=tasks,directions=choices(), weekly_templates=weekly_templates, deletable_meetings=deletable, summary=teacher_summary() if g.user['role']=='teacher' else None)
 
 
 @bp.route('/meetings/new', methods=['GET', 'POST'])
@@ -100,9 +102,9 @@ def create():
                 return redirect('/meetings')
             warnings=check_conflicts(invited,required,start.isoformat(timespec='seconds'),end.isoformat(timespec='seconds'))
             meeting_id = db.execute('''INSERT INTO meetings
-                (title,location,organizer_id,status,start_at,end_at,created_at,direction_id,meeting_type,direction_ids_json)
-                VALUES (%s,%s,%s,'published',%s,%s,%s,%s,%s,%s)''',
-                (title, location, g.user['id'], start.isoformat(timespec='seconds'),
+                (title,location,organizer_id,publisher_id,status,start_at,end_at,created_at,direction_id,meeting_type,direction_ids_json)
+                VALUES (%s,%s,%s,%s,'published',%s,%s,%s,%s,%s,%s)''',
+                (title, location, g.user['id'], g.user['id'], start.isoformat(timespec='seconds'),
                  end.isoformat(timespec='seconds'), now(),grouping['direction_id'],grouping['meeting_type'],grouping['direction_ids_json'])).lastrowid
             db.executemany('''INSERT INTO invitations
                 (meeting_id,user_id,required,reporter,ppt_required) VALUES (%s,%s,%s,%s,%s)''',
@@ -161,6 +163,28 @@ def end(meeting_id):
         db.execute("UPDATE meetings SET status='ended' WHERE id=%s", (meeting_id,))
     flash('组会已结束，已交汇报和 PPT 已锁定。会中记录继续保留，可核对出勤并整理归档。', 'success')
     return redirect(url_for('meetings.detail', meeting_id=meeting_id))
+
+
+@bp.get('/api/meetings/<int:meeting_id>/delete-preview')
+@login_required
+def delete_preview(meeting_id):
+    meeting = cleanup_meeting(meeting_id)
+    return cleanup_preview(get_db(), meeting)
+
+
+@bp.post('/meetings/<int:meeting_id>/delete')
+@login_required
+def delete(meeting_id):
+    cleanup_meeting(meeting_id)
+    confirmation = request.form.get('confirmation')
+    if not confirmation:
+        abort(400, '请先核对删除范围并确认。')
+    with schedule_transaction(meeting_id) as db:
+        meeting = cleanup_meeting(meeting_id)
+        files = delete_meeting_records(db, meeting, confirmation)
+    remove_meeting_files(files)
+    flash('这场模拟组会及关联记录已删除。', 'success')
+    return redirect('/meetings')
 
 
 @bp.get('/history')

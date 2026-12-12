@@ -151,6 +151,8 @@ def init_db():
     for name,definition in [('meeting_type','VARCHAR(16) NULL'),('direction_ids_json','TEXT NULL')]:
         if name not in meeting_columns:get_db().execute(f'ALTER TABLE meetings ADD COLUMN {name} {definition}')
 
+    if 'publisher_id' not in meeting_columns:
+        get_db().execute('ALTER TABLE meetings ADD COLUMN publisher_id INT NULL, ADD CONSTRAINT fk_meeting_publisher FOREIGN KEY (publisher_id) REFERENCES users(id)')
     if 'recorder_id' not in meeting_columns:
         get_db().execute('ALTER TABLE meetings ADD COLUMN recorder_id INT NULL, ADD CONSTRAINT fk_meeting_recorder FOREIGN KEY (recorder_id) REFERENCES users(id)')
         # One-time default for current legacy meetings; never rewrite archived history.
@@ -166,3 +168,5 @@ def init_db():
     status = next(row['Type'] for row in get_db().execute('SHOW COLUMNS FROM meetings') if row['Field']=='status')
     if "'cancelled'" not in status:
         get_db().execute("ALTER TABLE meetings MODIFY status ENUM('draft','collecting','published','ended','archived','cancelled') NOT NULL")
+    if 'deleted_at' not in {row['Field'] for row in get_db().execute('SHOW COLUMNS FROM notifications')}:
+        get_db().execute('ALTER TABLE notifications ADD COLUMN deleted_at DATETIME NULL')

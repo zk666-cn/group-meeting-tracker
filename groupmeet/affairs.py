@@ -245,11 +245,7 @@ def attendance(meeting_id):
             abort(409,'会议开始后即可记录出勤；归档后由导师办理更正。')
         try: uid=int(request.form.get('user_id',''))
         except ValueError: abort(400,'成员编号无效。')
-        invited(meeting_id,uid)
-        value=request.form.get('arrived')
-        if value not in {'0','1'}: abort(400,'请明确核对是否实际到场。')
-        db.execute('''INSERT INTO attendance (meeting_id,schedule_revision,user_id,arrived,checked_by,checked_at)
-            VALUES (%s,%s,%s,%s,%s,%s) ON DUPLICATE KEY UPDATE arrived=VALUES(arrived),checked_by=VALUES(checked_by),checked_at=VALUES(checked_at)''', (meeting_id,meeting['schedule_revision'],uid,int(value),g.user['id'],now()))
+        write_arrival(db, meeting, uid, request.form.get('arrived'))
     flash('实际到场已核对。','success')
     return redirect(f'/meetings/{meeting_id}/affairs')
 
@@ -323,19 +319,35 @@ def handover(meeting_id):
     return redirect(f'/meetings/{meeting_id}/affairs')
 
 
+def require_record_editor(meeting):
+    from .recording import EDITABLE_RECORD_PHASES, is_recorder
+    if not (can_manage_meeting(g.user['id'], meeting['id']) or is_recorder(meeting)):
+        abort(403, '只有教师、本场负责人或在任记录人可以整理纪要与照片。')
+    if meeting['phase'] not in EDITABLE_RECORD_PHASES:
+        abort(409, '会议开始后可以整理纪要与照片，归档后保持只读。')
+
+
+def write_arrival(db, meeting, uid, value):
+    meeting_id = meeting['id']
+    invited(meeting_id,uid)
+    if value not in {'0','1'}: abort(400,'请明确核对是否实际到场。')
+    db.execute('''INSERT INTO attendance (meeting_id,schedule_revision,user_id,arrived,checked_by,checked_at)
+        VALUES (%s,%s,%s,%s,%s,%s) ON DUPLICATE KEY UPDATE arrived=VALUES(arrived),checked_by=VALUES(checked_by),checked_at=VALUES(checked_at)''', (meeting_id,meeting['schedule_revision'],uid,int(value),g.user['id'],now()))
+
+
+def write_minutes(db, meeting_id, body):
+    db.execute('''INSERT INTO meeting_notes (meeting_id,body,operator_id,updated_at) VALUES (%s,%s,%s,%s)
+        ON DUPLICATE KEY UPDATE body=VALUES(body),operator_id=VALUES(operator_id),updated_at=VALUES(updated_at)''',(meeting_id,body,g.user['id'],now()))
+
+
 @bp.post('/meetings/<int:meeting_id>/notes')
 @login_required
 def notes(meeting_id):
     body=request.form.get('body','').strip()
     if len(body)>10000: abort(400,'纪要最多10000字。')
     with transaction(('meetings',meeting_id)) as db:
-        meeting=get_meeting(meeting_id)
-        from .recording import is_recorder
-        if not (can_manage_meeting(g.user['id'],meeting_id) or is_recorder(meeting)):
-            abort(403,'只有教师、本场负责人或在任记录人可以整理纪要。')
-        if meeting['phase'] not in {'during','awaiting_end','ended'}: abort(409,'会议开始后可记录纪要，归档后保持只读。')
-        db.execute('''INSERT INTO meeting_notes (meeting_id,body,operator_id,updated_at) VALUES (%s,%s,%s,%s)
-            ON DUPLICATE KEY UPDATE body=VALUES(body),operator_id=VALUES(operator_id),updated_at=VALUES(updated_at)''',(meeting_id,body,g.user['id'],now()))
+        require_record_editor(get_meeting(meeting_id))
+        write_minutes(db, meeting_id, body)
     flash('纪要已保存。','success')
     return redirect(f'/meetings/{meeting_id}/affairs')
 
@@ -343,31 +355,72 @@ def notes(meeting_id):
 @bp.post('/meetings/<int:meeting_id>/photos')
 @login_required
 def photo(meeting_id):
-    manager(meeting_id)
-    upload=request.files.get('photo')
-    if not upload or Path(upload.filename or '').suffix.lower() not in {'.jpg','.jpeg','.png'}: abort(400,'照片仅支持JPG或PNG。')
-    prepared=prepare_upload(upload,'result');target=None
+    return save_record(meeting_id, photos_only=True)
+
+
+@bp.post('/meetings/<int:meeting_id>/record')
+@login_required
+def meeting_record(meeting_id):
+    return save_record(meeting_id, photos_only=False)
+
+
+def save_record(meeting_id, *, photos_only):
+    from .meeting_cleanup import remove_meeting_files
+    created, removed = [], []
     try:
-        with transaction(('meetings',meeting_id)) as db:
-            manager(meeting_id)
-            if get_meeting(meeting_id)['status']!='ended': abort(409,'照片须在会后归档前整理。')
-            target=Path(current_app.config['UPLOAD_FOLDER'])/prepared['stored']
-            with target.open('xb') as stream: stream.write(prepared['content'])
-            db.execute('INSERT INTO meeting_assets (meeting_id,stored_name,original_name,size_bytes,operator_id,created_at) VALUES (%s,%s,%s,%s,%s,%s)',(meeting_id,prepared['stored'],prepared['original'],len(prepared['content']),g.user['id'],now()))
+        with transaction(('meetings', meeting_id)) as db:
+            meeting = get_meeting(meeting_id)
+            require_record_editor(meeting)
+            if not photos_only:
+                revision(meeting)
+                for key in request.form:
+                    if key.startswith('arrival_'):
+                        uid = key[len('arrival_'):]
+                        if not uid.isdecimal() or len(uid) > 10:
+                            abort(400, '成员编号无效。')
+                        write_arrival(db, meeting, int(uid), request.form[key])
+                if 'body' in request.form:
+                    body = request.form['body'].strip()
+                    if len(body) > 10000:
+                        abort(400, '纪要最多10000字。')
+                    write_minutes(db, meeting_id, body)
+                for aid in request.form.getlist('remove_photo'):
+                    if not aid.isdecimal() or len(aid) > 15:
+                        abort(400, '照片编号无效。')
+                    args = (meeting_id, int(aid))
+                    row = db.execute('SELECT stored_name FROM meeting_assets WHERE meeting_id=%s AND id=%s FOR UPDATE', args).fetchone()
+                    if not row:
+                        abort(409, '照片已移除或不属于本场组会，请刷新后重试。')
+                    db.execute('DELETE FROM meeting_assets WHERE meeting_id=%s AND id=%s', args)
+                    removed.append(row['stored_name'])
+            uploads = [file for file in request.files.getlist('photo') if file.filename]
+            if photos_only and not uploads:
+                abort(400, '请选择照片。')
+            for upload in uploads:
+                if Path(upload.filename).suffix.lower() not in {'.jpg', '.jpeg', '.png'}:
+                    abort(400, '照片仅支持 JPG 或 PNG。')
+                prepared = prepare_upload(upload, 'result')
+                target = Path(current_app.config['UPLOAD_FOLDER']) / prepared['stored']
+                with target.open('xb') as stream:
+                    created.append(target.name)
+                    stream.write(prepared['content'])
+                db.execute('INSERT INTO meeting_assets (meeting_id,stored_name,original_name,size_bytes,operator_id,created_at) VALUES (%s,%s,%s,%s,%s,%s)',(meeting_id,prepared['stored'],prepared['original'],len(prepared['content']),g.user['id'],now()))
     except BaseException:
-        if target: target.unlink(missing_ok=True)
+        remove_meeting_files(created)
         raise
-    flash('组会照片已保存。','success')
+    remove_meeting_files(removed)
+    flash('组会照片已保存。' if photos_only else '会议记录已保存。', 'success')
     return redirect(f'/meetings/{meeting_id}/affairs')
 
 
+@bp.get('/meeting-assets/<int:asset_id>/preview', defaults={'preview': True})
 @bp.get('/meeting-assets/<int:asset_id>/download')
 @login_required
-def download(asset_id):
+def download(asset_id, preview=False):
     row=get_db().execute('SELECT * FROM meeting_assets WHERE id=%s',(asset_id,)).fetchone()
     if not row: abort(404,'照片不存在。')
     if not can_manage_meeting(g.user['id'],row['meeting_id']): invited(row['meeting_id'],g.user['id'])
-    response=send_from_directory(current_app.config['UPLOAD_FOLDER'],row['stored_name'],as_attachment=True,download_name=row['original_name'])
+    response=send_from_directory(current_app.config['UPLOAD_FOLDER'],row['stored_name'],as_attachment=not preview,download_name=row['original_name'])
     response.headers['Cache-Control']='private, no-store';response.headers['X-Content-Type-Options']='nosniff'
     return response
 
@@ -426,3 +479,34 @@ def change_meeting(meeting_id):
         meeting_event(db,meeting_id,f'change:{audit_id}',title,detail)
     flash(title+'。','success')
     return redirect(f'/meetings/{meeting_id}/affairs')
+
+@bp.get('/api/meetings/<int:meeting_id>/previous/<int:student_id>')
+@login_required
+def previous_progress(meeting_id, student_id):
+    """Return the last earlier report and its latest submissions for a current presenter."""
+    if g.user['role'] != 'teacher':
+        abort(403, '仅教师可查阅汇报人的事项结果。')
+    meeting = get_meeting(meeting_id)
+    db = get_db()
+    if not db.execute('SELECT 1 FROM invitations WHERE meeting_id=%s AND user_id=%s AND reporter=1',
+                      (meeting_id, student_id)).fetchone():
+        abort(404, '该成员不是本场汇报人。')
+    report = db.execute("""SELECT r.id,r.title,r.progress,m.start_at,m.title meeting_title,
+            a.id ppt_id FROM reports r JOIN meetings m ON m.id=r.meeting_id
+        LEFT JOIN attachments a ON a.report_id=r.id
+        WHERE r.author_id=%s AND m.start_at<%s AND m.id<>%s
+          AND m.status IN ('published','ended','archived') AND m.end_at<=%s
+        ORDER BY m.start_at DESC,r.id DESC,a.id DESC LIMIT 1""",
+        (student_id, meeting['start_at'], meeting_id, min(now(), meeting['start_at']))).fetchone()
+    if not report:
+        return dict(report=None, items=[])
+    items = db.execute("""SELECT c.body advice,u.name teacher,t.id,t.title,t.requirement,t.status,
+            s.body result,a.id attachment_id,a.original_name,v.body review,v.kind decision
+        FROM comments c JOIN users u ON u.id=c.teacher_id
+        LEFT JOIN tasks t ON t.comment_id=c.id AND t.owner_id=%s
+        LEFT JOIN task_updates s ON s.id=(SELECT MAX(x.id) FROM task_updates x
+            WHERE x.task_id=t.id AND x.kind='submit')
+        LEFT JOIN attachments a ON a.update_id=s.id
+        LEFT JOIN task_updates v ON v.submission_id=s.id AND v.task_id=t.id
+        WHERE c.report_id=%s ORDER BY c.id,t.id""", (student_id, report['id'])).fetchall()
+    return dict(report=report, items=items)

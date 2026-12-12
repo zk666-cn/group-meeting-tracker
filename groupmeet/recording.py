@@ -7,6 +7,7 @@ from .db import get_db, transaction
 from .services import can_manage_meeting, get_meeting, get_report, meeting_has_started, required_text
 
 bp = Blueprint('recording', __name__)
+EDITABLE_RECORD_PHASES = {'during', 'awaiting_end', 'ended'}
 
 
 def eligible(user):
@@ -67,10 +68,10 @@ def context(meeting, can_manage):
         JOIN reports r ON r.id=f.report_id JOIN users u ON u.id=r.author_id
         WHERE f.author_id=%s AND r.meeting_id=%s AND f.kind='expert' ORDER BY f.id DESC''',
         (g.user['id'],meeting['id'])).fetchall() if recorder else []
+    can_edit_records = (can_manage or recorder) and meeting['phase'] in EDITABLE_RECORD_PHASES
     return dict(is_recorder=recorder, recorder_guests=guests, recorder_expert_notes=expert_notes,
                 can_record_expert=recorder and open_records and meeting['status']!='archived', can_view_attendance=can_manage or recorder,
-                can_record_attendance=(can_manage or recorder) and meeting['phase'] in {'during','awaiting_end','ended'},
-                can_edit_notes=(can_manage or recorder) and meeting['phase'] in {'during','awaiting_end','ended'},
+                can_record_attendance=can_edit_records, can_edit_notes=can_edit_records,
                 can_set_recorder=can_manage and meeting['status'] not in {'archived','cancelled'}, recorder_candidates=candidates,
                 recorded_guidance=rows, guidance_reports=reports, guidance_teachers=teachers,
                 can_record_guidance=recorder and open_records and meeting['status'] != 'archived')
